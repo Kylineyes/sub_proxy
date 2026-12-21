@@ -1,0 +1,113 @@
+// Command jmsd 启动订阅聚合服务。
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"jmsproxy/internal/adapter"
+	"jmsproxy/internal/adapter/justmysocks"
+	"jmsproxy/internal/config"
+	"jmsproxy/internal/geo"
+	"jmsproxy/internal/logger"
+	"jmsproxy/internal/plugin"
+	"jmsproxy/internal/plugin/channels"
+	"jmsproxy/internal/plugin/iptranslate"
+	"jmsproxy/internal/poller"
+	"jmsproxy/internal/server"
+	"jmsproxy/internal/state"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	configPath := flag.String("config", "config.yaml", "配置文件路径")
+	showVersion := flag.Bool("version", false, "输出版本号")
+	flag.Parse()
+	if *showVersion {
+		fmt.Println("jmsd 0.1.0")
+		return nil
+	}
+
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		return err
+	}
+
+	logSet, err := logger.Init(cfg.Log)
+	if err != nil {
+		return err
+	}
+	defer logSet.Close()
+	baseLog := logSet.Logger("default")
+
+	registry := adapter.NewRegistry()
+	registry.Register(justmysocks.New(nil))
+	for _, a := range cfg.Adapters {
+		if _, ok := registry.Get(a.Type); !ok {
+			return fmt.Errorf("adapter 类型未注册: %s", a.Type)
+		}
+	}
+
+	pluginRegistry := plugin.NewRegistry()
+	pluginRegistry.Register("ip_translate", iptranslate.New)
+	pluginRegistry.Register("channels", channels.New)
+	plugins, err := pluginRegistry.Build(cfg.Plugins)
+	if err != nil {
+		return err
+	}
+
+	store := state.NewStore(cfg.Adapters)
+	annotator := geo.New(cfg.GeoIP, baseLog)
+	manager := poller.New(cfg, registry, store, annotator, baseLog)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	manager.Start(ctx)
+	defer manager.Stop()
+
+	handler := server.New(cfg, store, plugins, baseLog)
+	srv := &http.Server{
+		Addr:              net.JoinHostPort(cfg.Host, fmt.Sprintf("%d", cfg.Port)),
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		if serveErr := srv.ListenAndServe(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			errCh <- serveErr
+		}
+	}()
+
+	baseLog.Info("服务已启动", slog.String("addr", srv.Addr))
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	select {
+	case err := <-errCh:
+		return err
+	case <-stop:
+		baseLog.Info("收到退出信号")
+	}
+
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutdownCancel()
+	cancel()
+	manager.Stop()
+	return srv.Shutdown(shutdownCtx)
+}

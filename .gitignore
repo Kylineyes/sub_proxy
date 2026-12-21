@@ -1,0 +1,11 @@
+# 本地临时产物（含订阅凭据，禁止入库）
+local_*
+config.yaml
+logs/
+
+# 构建产物
+bin/
+dist/
+*.exe
+*.test
+coverage.out

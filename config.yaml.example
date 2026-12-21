@@ -1,0 +1,46 @@
+# 订阅聚合服务配置示例
+# 本文件全部取值均为占位符，请替换为实际环境信息；禁止写入任何真实凭证。
+
+# 监听地址与端口。host 可为空，表示监听全部网卡。
+host: 0.0.0.0
+port: 20010
+
+# 网点实例：一个实例绑定一个 URL，多域名请写多项。
+adapters:
+  - name: ADAPTER_NAME_V2RAY
+    type: justmysocks
+    url: https://HOST/members/getsub.php?service=SERVICE&id=ID
+    access_tag: ACCESS_TAG_V1
+    sync_frequency: 600          # 轮询周期（秒），0 表示不轮询
+    usage: https://HOST/members/getbwcounter.php?service=SERVICE&id=ID
+
+# 响应阶段插件：name 全局唯一，数组顺序即执行顺序。
+plugins:
+  - name: ip_translate
+    file: ./ip_translate.json
+  - name: channels
+    channels:
+      - name: CHANNEL_NAME
+        rate: "RATE"
+        note: CHANNEL_NOTE
+
+# etag 映射：客户端携带 etag，用于定位 access_tag。
+mapping:
+  - etag: ETAG
+    access_tag: ACCESS_TAG_V1
+    expired_at: "2099-12-31 23:59:59"
+
+# GeoIP 标注参数。
+geoip:
+  endpoint: http://ip-api.com/batch
+  batch_size: 100
+  batch_interval_seconds: 4
+  cache_ttl_hours: 168
+
+# 日志实例：name 唯一，default 为基准实例；path 目录须提前存在。
+log:
+  - name: default
+    path: ./logs
+    level: info
+    file_count: 7
+    file_size: 10485760

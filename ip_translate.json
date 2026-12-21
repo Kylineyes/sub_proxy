@@ -1,0 +1,16 @@
+{
+  "country": {
+    "United States": "美国",
+    "Japan": "日本",
+    "Singapore": "新加坡",
+    "Hong Kong": "中国香港",
+    "Germany": "德国"
+  },
+  "city": {
+    "Los Angeles": "洛杉矶",
+    "San Jose": "圣何塞",
+    "Tokyo": "东京",
+    "Singapore": "新加坡",
+    "Frankfurt": "法兰克福"
+  }
+}
