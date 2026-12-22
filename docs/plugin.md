@@ -58,6 +58,7 @@ func (s *Session) Get(key Key) (any, bool)
 - 配置：`name: channels`，`channels` 列表给出通道名、计费系数与备注。
 - 行为：按 `Session` 中的地理信息与服务名生成展示名，格式为 `服务名|国家·城市|费率+系数|通道备注`。
 - 缺项省略对应片段；未命中任何通道时仅保留服务名。
+- 每次改名通过 `Session.AddRename(old, new)` 记录，供编码阶段修正上游代理组中的节点引用。
 
 ## 新增插件步骤
 

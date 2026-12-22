@@ -216,13 +216,15 @@ type Plugin interface {
 - 执行条件：仅当 `enhance_extra=1`；否则不进入 plugin 链。
 - 作用于节点副本，不回写状态。
 - 顺序按 subscription 的 `plugins` 列表；单个 plugin 返回错误时记录日志并跳过，响应继续输出，不返回 5xx。
-- `ip_translate`：按 `ip_translate.json` 将 `Geo.Country`、`Geo.City` 替换为中文，未命中原样保留并记 warn。
-- `channels`：按 `Geo` 与服务名生成展示名，格式为 `服务名|国家·城市|费率+系数|通道备注`，缺项省略，未命中通道仅保留服务名。
+- `ip_translate`：从 `Session` 读取国家与城市，按 `ip_translate.json` 替换为中文，未命中原样保留并记 warn。
+- `channels`：按 `Session` 中的地理信息与服务名生成展示名，格式为 `服务名|国家·城市|费率+系数|通道备注`，
+  并把旧名到新名的映射写入 `Session`。
 
 ## 10. 编码与输出
 
 - v2ray：整体标准 base64（含 `=` 填充）；ss 单节点用无填充 base64，fragment 原样；vless 按固定参数序输出，未知参数按字典序追加，值与名称做百分号编码。
-- clash：输出完整 YAML，含 `proxies`、单一 `PROXY` 选择组与 `MATCH,PROXY` 规则；`raw` 字段回写。
+- clash：输出 `proxies`；保留上游 `proxy-groups` 与 `rules`，组内节点引用按 `Session` 改名映射替换；
+  无上游组时回退为 `PROXY` 选择组与 `MATCH,PROXY`；不同来源的 MATCH 目标冲突时报错。
 - 两种输出均为 `text/plain`。
 
 ## 11. HTTP 接口契约
