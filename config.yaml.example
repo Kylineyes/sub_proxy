@@ -6,13 +6,28 @@ host: 0.0.0.0
 port: 20010
 
 # 网点实例：一个实例绑定一个 URL，多域名请写多项。
+# adapter 不再声明 access_tag，聚合关系由 subscriptions 定义。
 adapters:
-  - name: ADAPTER_NAME_V2RAY
+  - name: ADAPTER_V2RAY
     type: justmysocks
     url: https://HOST/members/getsub.php?service=SERVICE&id=ID
-    access_tag: ACCESS_TAG_V1
     sync_frequency: 600          # 轮询周期（秒），0 表示不轮询
     usage: https://HOST/members/getbwcounter.php?service=SERVICE&id=ID
+  - name: ADAPTER_CLASH
+    type: justmysocks
+    url: https://HOST/members/getsub.php?service=SERVICE&id=ID&format=clash
+    sync_frequency: 600
+
+# 订阅：name 唯一；access_tag 为状态聚合标识；adapters 与 plugins 均为名称列表。
+subscriptions:
+  - name: SUBSCRIPTION_NAME
+    access_tag: ACCESS_TAG_V1
+    adapters:
+      - ADAPTER_V2RAY
+      - ADAPTER_CLASH
+    plugins:
+      - ip_translate
+      - channels
 
 # 响应阶段插件：name 全局唯一，数组顺序即执行顺序。
 plugins:
@@ -24,10 +39,10 @@ plugins:
         rate: "RATE"
         note: CHANNEL_NOTE
 
-# etag 映射：客户端携带 etag，用于定位 access_tag。
+# etag 映射：定位 subscription；同一 subscription 可被多个 etag 引用，过期时间各自独立。
 mapping:
   - etag: ETAG
-    access_tag: ACCESS_TAG_V1
+    subscription: SUBSCRIPTION_NAME
     expired_at: "2099-12-31 23:59:59"
 
 # GeoIP 标注参数。

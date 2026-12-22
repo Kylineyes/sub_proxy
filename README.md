@@ -3,7 +3,7 @@
 ## 项目简介
 
 本工程是一个用 Go 编写的订阅聚合服务：按配置从多个上游网点抓取订阅，解析为统一节点结构，
-按 access_tag 聚合保存，并通过固定 HTTP 接口按请求输出 v2ray 或 clash 格式的订阅正文。
+按 subscription 组织、以 access_tag 聚合保存，并通过固定 HTTP 接口按请求输出 v2ray 或 clash 格式的订阅正文。
 服务支持可插拔的响应加工插件，用于国家城市翻译与展示名生成。
 
 ## 已实现与计划中功能
@@ -57,6 +57,7 @@ cmd/jmsd/                       程序入口，装配依赖并启动服务
 internal/config/                配置结构、加载与校验
 internal/model/                 统一订阅与节点模型
 internal/adapter/               adapter 契约与注册表
+internal/adapter/builtin/       内置 adapter 集中注册入口
 internal/adapter/justmysocks/   首批网点实现（抓取、格式探测、解析）
 internal/plugin/                plugin 契约与注册表
 internal/plugin/iptranslate/    国家城市翻译插件

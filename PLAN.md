@@ -96,9 +96,17 @@ adapters:
   - name: jms_v2ray            # 实例名，唯一
     type: justmysocks          # adapter 类型
     url: https://HOST/members/getsub.php?service=SERVICE&id=ID
-    access_tag: jms_v1         # 供 mapping 关联
     sync_frequency: 600        # 秒，0 表示不更新
     usage: https://HOST/members/getbwcounter.php?service=SERVICE&id=ID
+
+subscriptions:
+  - name: sub_jms_v1           # 订阅名，唯一
+    access_tag: jms_v1         # 状态聚合标识
+    adapters:                  # adapter 名称列表
+      - jms_v2ray
+    plugins:                   # 插件名称列表，顺序即执行顺序
+      - ip_translate
+      - channels
 
 plugins:
   - name: ip_translate
@@ -111,7 +119,7 @@ plugins:
 
 mapping:
   - etag: ETAG
-    access_tag: jms_v1
+    subscription: sub_jms_v1
     expired_at: "2099-12-31 23:59:59"
 
 geoip:
@@ -130,10 +138,12 @@ log:
 
 字段约束：
 
-- `adapters[].name` 非空且唯一；`type` 必须已注册；`url` 必须为 https 且含主体；`access_tag` 非空。
+- `adapters[].name` 非空且唯一；`type` 必须已注册；`url` 必须为 https 且含主体。
 - `sync_frequency` 为非负整数；`usage` 可空。
-- 同一 `access_tag` 下允许存在多个实例（多域名、双格式）；`usage` 在同一 `access_tag` 下最多配置一处，重复即校验失败。
-- `plugins` 每项 `name` 全局唯一；顺序即执行顺序。
+- `subscriptions[].name` 非空且唯一；`access_tag` 非空；`adapters` 非空且元素存在、不重复；每个 adapter 只属于一个订阅。
+- `subscriptions[].plugins` 元素须在 `plugins` 中存在且不重复；未引用插件不执行。
+- 同一 `access_tag` 下 `usage` 最多配置一处；多个 etag 可指向同一 subscription，过期时间各自独立。
+- `plugins` 每项 `name` 全局唯一，定义与订阅解耦。
 - `log` 非空，`name` 唯一，`level` 取 `off/error/warn/info/debug/trace`，`file_count`、`file_size` 为正整数。
 - `mapping` 必填可为空；`expired_at` 支持 `YYYY-MM-DD[ HH:mm:ss]`，仅日期按当日 23:59:59 计。
 
@@ -203,7 +213,7 @@ type Plugin interface {
 
 - 执行条件：仅当 `enhance_extra=1`；否则不进入 plugin 链。
 - 作用于节点副本，不回写状态。
-- 顺序按配置数组；单个 plugin 返回错误时记录日志并跳过该 plugin，响应继续输出，不返回 5xx。
+- 顺序按 subscription 的 `plugins` 列表；单个 plugin 返回错误时记录日志并跳过，响应继续输出，不返回 5xx。
 - `ip_translate`：按 `ip_translate.json` 将 `Geo.Country`、`Geo.City` 替换为中文，未命中原样保留并记 warn。
 - `channels`：按 `Geo` 与服务名生成展示名，格式为 `服务名|国家·城市|计费系数|通道备注`，缺项省略，未命中通道仅保留服务名。
 
@@ -224,7 +234,7 @@ type Plugin interface {
 
 ## 12. 状态与并发
 
-- `map[access_tag]*State`，每个 `access_tag` 一把读写锁；每个 adapter 实例一个写者，多请求并发读。
+- `map[access_tag]*State`，每个 `access_tag` 一把读写锁；adapter 通过所属 subscription 解析 access_tag，每个 adapter 实例一个写者，多请求并发读。
 - `State` 按格式保存两条合并列表（v2ray 节点、clash 代理），按配置顺序拼接；单源失败仅更新错误字段，不动数据。
 - `State` 另存最近同步时间、最近错误、用量数据；不保存原始链接与凭证。
 

@@ -12,7 +12,7 @@
 - adapter：`justmysocks` 站点族抓取、v2ray/clash 格式探测、解析、clash 原始字段透传。
 - 模型与编码：统一节点模型；v2ray base64 与 clash YAML 编码，内部标记不进入输出。
 - 插件：`ip_translate` 翻译、`channels` 展示名；仅 `enhance_extra=1` 时执行，作用于副本。
-- 状态与轮询：按 access_tag 分格式槽位、单源失败保旧、按序合并、clash 去重。
+- 订阅与状态：subscription 聚合 adapter 与插件；按 access_tag 分格式槽位、单源失败保旧、按序合并、clash 去重。
 - 映射与接口：etag 精确匹配与 `expired_at` 过滤；`POST /ping`、`GET /nodes` 与错误判定顺序。
 - 运维能力：多实例日志与轮转、凭证脱敏、GeoIP 批量查询与 7 天缓存、用量统计。
 - 文档：`README.md`、`docs/` 四篇细则、配置示例与翻译表示例。
