@@ -39,7 +39,7 @@ func run() error {
 	showVersion := flag.Bool("version", false, "输出版本号")
 	flag.Parse()
 	if *showVersion {
-		fmt.Println("sub_proxy 0.3.0")
+		fmt.Println("sub_proxy 0.4.0")
 		return nil
 	}
 
