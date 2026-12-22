@@ -63,7 +63,7 @@ HTTP 请求 GET /nodes
 ## 5. 目录结构
 
 ```
-cmd/jmsd/main.go                 程序入口，装配依赖并启动服务
+cmd/sub_proxy/main.go            程序入口，装配依赖并启动服务
 internal/config/                 配置结构、加载、校验
 internal/model/                  Subscription、Node 及可选字段类型
 internal/adapter/                adapter 接口、注册表
@@ -163,7 +163,7 @@ type Subscription struct {
 
 type Node struct {
     Name        string
-    Protocol    string      // ss / vless
+    Protocol    Protocol    // ss / vless，定义于 model
     Server      string
     Port        uint16
     Credentials Credentials // Cipher、Password、UUID 均为 *string
@@ -228,9 +228,9 @@ type Plugin interface {
 | 方法与路径 | 参数 | 成功 | 失败 |
 |---|---|---|---|
 | POST /ping | 无 | 200 JSON `{"data":"pong"}` | — |
-| GET /nodes | `etag`、`protocol`、`enhance_extra` | 200 `text/plain` | 见下 |
+| GET /nodes | `etag`、`format`、`enhance_extra` | 200 `text/plain` | 见下 |
 
-`/nodes` 判定顺序：`protocol` 缺失或非 `v2ray`/`clash` 返回 404 → `etag` 缺失或为空返回 400 → 映射未命中返回 404 → 状态缺失或对应格式无数据返回 404。
+`/nodes` 判定顺序：`format` 缺失或非 `v2ray`/`clash` 返回 404 → `etag` 缺失或为空返回 400 → 映射未命中返回 404 → 状态缺失或对应格式无数据返回 404。
 
 ## 12. 状态与并发
 

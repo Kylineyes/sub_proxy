@@ -37,7 +37,7 @@
 go build ./...
 go vet ./...
 go test ./...
-go build -o bin/jmsd ./cmd/jmsd
+go build -o bin/sub_proxy ./cmd/sub_proxy
 ```
 
 模块依赖下载如遇校验服务受限，可先设置 `GOSUMDB=off` 再执行构建。
@@ -46,16 +46,17 @@ go build -o bin/jmsd ./cmd/jmsd
 
 1. 准备配置：复制 `config.yaml.example` 为 `config.yaml`，替换其中全部占位符。
 2. 创建日志目录：`log[].path` 指向的目录须提前存在，程序不会自动创建。
-3. 启动服务：`./bin/jmsd -config config.yaml`。
+3. 启动服务：`./bin/sub_proxy -config config.yaml`。
 4. 健康检查：`curl -X POST http://127.0.0.1:20010/ping`，应返回 `{"data":"pong"}`。
-5. 拉取订阅：`curl "http://127.0.0.1:20010/nodes?etag=ETAG&protocol=v2ray&enhance_extra=1"`。
+5. 拉取订阅：`curl "http://127.0.0.1:20010/nodes?etag=ETAG&format=v2ray&enhance_extra=1"`。
 
 ## 目录结构
 
 ```text
-cmd/jmsd/                       程序入口，装配依赖并启动服务
+cmd/sub_proxy/                  程序入口，装配依赖并启动服务
 internal/config/                配置结构、加载与校验
 internal/model/                 统一订阅与节点模型
+internal/protocol/              协议类型与链接编解码
 internal/adapter/               adapter 契约与注册表
 internal/adapter/builtin/       内置 adapter 集中注册入口
 internal/adapter/justmysocks/   首批网点实现（抓取、格式探测、解析）
