@@ -42,14 +42,14 @@ jobs:
           CGO_ENABLED: "0"
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags="-s -w" -o dist/jmsd-linux-${{ matrix.goarch }} ./cmd/jmsd
-          chmod +x dist/jmsd-linux-${{ matrix.goarch }}
+          go build -trimpath -ldflags="-s -w" -o dist/sub_proxy-linux-${{ matrix.goarch }} ./cmd/sub_proxy
+          chmod +x dist/sub_proxy-linux-${{ matrix.goarch }}
 
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
-          name: jmsd-linux-${{ matrix.goarch }}
-          path: dist/jmsd-linux-${{ matrix.goarch }}
+          name: sub_proxy-linux-${{ matrix.goarch }}
+          path: dist/sub_proxy-linux-${{ matrix.goarch }}
           if-no-files-found: error
 
   release:
@@ -67,6 +67,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/jmsd-linux-amd64
-            dist/jmsd-linux-arm64
+            dist/sub_proxy-linux-amd64
+            dist/sub_proxy-linux-arm64
           generate_release_notes: true
