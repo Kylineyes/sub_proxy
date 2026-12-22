@@ -7,6 +7,7 @@
 type Context struct {
     EnhanceExtra bool
     AccessTag    string
+    Session      *Session
 }
 
 // Plugin 表示一个响应阶段的加工插件。
@@ -18,6 +19,24 @@ type Plugin interface {
 
 - `Apply` 的输入与输出均为节点列表；插件只依赖 `model.Node` 中已文档化的字段。
 - 注册方式：实现 `plugin.Factory` 并在插件注册表登记名称；配置中的 `name` 必须与注册名一致。
+
+## 请求级 Session
+
+```go
+type Session struct {
+    // 内部按 server 保存 model.GeoTable 与插件自定义值
+}
+
+func NewSession(geo model.GeoTable) *Session
+func (s *Session) Geo(server string) (model.GeoInfo, bool)
+func (s *Session) SetGeo(server string, info model.GeoInfo)
+func (s *Session) Set(key Key, value any)
+func (s *Session) Get(key Key) (any, bool)
+```
+
+- 每次请求创建一次，仅在该次响应内有效，不写入状态、不参与编码。
+- 地理信息按服务器地址索引，插件通过 Session 读取与写回。
+- 插件间交换自定义结果使用类型化 `Key`，不使用裸字符串键。
 
 ## 执行条件
 
@@ -31,13 +50,13 @@ type Plugin interface {
 
 - 配置：`name: ip_translate`，`file` 指向 JSON 数据文件，缺失即校验失败。
 - 数据文件结构：顶层两个对象 `country` 与 `city`，均为英文名到中文名的映射。
-- 行为：按 `Geo.Country`、`Geo.City` 查表替换为中文；未命中时保留原文并记录 warn 日志。
+- 行为：从 `Session` 读取国家与城市，查表替换为中文后写回；未命中时保留原文并记录 warn 日志。
 - 示例数据见仓库根目录 `ip_translate.json`。
 
 ## channels
 
 - 配置：`name: channels`，`channels` 列表给出通道名、计费系数与备注。
-- 行为：按 `Geo` 与服务名生成展示名，格式为 `服务名|国家·城市|计费系数|通道备注`。
+- 行为：按 `Session` 中的地理信息与服务名生成展示名，格式为 `服务名|国家·城市|费率+系数|通道备注`。
 - 缺项省略对应片段；未命中任何通道时仅保留服务名。
 
 ## 新增插件步骤

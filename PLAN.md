@@ -114,7 +114,7 @@ plugins:
   - name: channels
     channels:
       - name: s1
-        rate: "1x"
+        rate: "1x"        # 费率
         note: CHANNEL_NOTE
 
 mapping:
@@ -171,10 +171,11 @@ type Node struct {
     TLS         *TLSConfig  // Enabled、SNI、Fingerprint、Reality
     Flow        *string
     UDP         *bool
-    Geo         *GeoInfo    // Country、City（入库前写入）
     Raw         map[string]any // clash 原始字段透传
     Source      string      // adapter 实例名
 }
+
+type GeoTable map[string]GeoInfo // 按服务器地址索引，保存在状态中
 ```
 
 规则：
@@ -203,6 +204,7 @@ type Adapter interface {
 type Context struct {
     EnhanceExtra bool
     AccessTag    string
+    Session      *Session // 请求级插件共享数据
 }
 
 type Plugin interface {
@@ -215,7 +217,7 @@ type Plugin interface {
 - 作用于节点副本，不回写状态。
 - 顺序按 subscription 的 `plugins` 列表；单个 plugin 返回错误时记录日志并跳过，响应继续输出，不返回 5xx。
 - `ip_translate`：按 `ip_translate.json` 将 `Geo.Country`、`Geo.City` 替换为中文，未命中原样保留并记 warn。
-- `channels`：按 `Geo` 与服务名生成展示名，格式为 `服务名|国家·城市|计费系数|通道备注`，缺项省略，未命中通道仅保留服务名。
+- `channels`：按 `Geo` 与服务名生成展示名，格式为 `服务名|国家·城市|费率+系数|通道备注`，缺项省略，未命中通道仅保留服务名。
 
 ## 10. 编码与输出
 
@@ -240,10 +242,11 @@ type Plugin interface {
 
 ## 13. GeoIP 与翻译
 
-- 入库前只对 IP 字面量查询；域名地址保留原文并在 `Geo` 中置空。
+- 入库前只对 IP 字面量查询；域名地址不写入地理信息表。
 - 进程级缓存 7 天，仅缓存成功结果；按 `batch_size` 分批，批间等待 `batch_interval_seconds`。
 - 任一批失败整轮不标注，仅 warn，不标记订阅失败。
-- 英文国家/城市写入 `Node.Geo`；中文替换由 `ip_translate` plugin 在响应阶段完成。
+- 英文国家/城市写入状态中的 `model.GeoTable`，同时按服务标识建立索引，域名节点复用同标识 IP 的结果；
+  请求时复制到插件 Session，中文替换由 `ip_translate` 完成。
 
 ## 14. 用量监控
 

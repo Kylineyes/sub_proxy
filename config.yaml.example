@@ -1,12 +1,14 @@
 # 订阅聚合服务配置示例
 # 本文件全部取值均为占位符，请替换为实际环境信息；禁止写入任何真实凭证。
+# 分层与识别规则见 docs/identification.md。
+# 对外接口：GET /nodes?etag=ETAG&format=v2ray|clash&enhance_extra=0|1
 
 # 监听地址与端口。host 可为空，表示监听全部网卡。
 host: 0.0.0.0
 port: 20010
 
-# 网点实例：一个实例绑定一个 URL，多域名请写多项。
-# adapter 不再声明 access_tag，聚合关系由 subscriptions 定义。
+# [adapters] 来源适配层：一个实例绑定一个 URL，多域名请写多项。
+# adapter 不声明 access_tag，聚合关系由 subscriptions 定义。
 adapters:
   - name: ADAPTER_V2RAY
     type: justmysocks
@@ -18,7 +20,8 @@ adapters:
     url: https://HOST/members/getsub.php?service=SERVICE&id=ID&format=clash
     sync_frequency: 600
 
-# 订阅：name 唯一；access_tag 为状态聚合标识；adapters 与 plugins 均为名称列表。
+# [subscriptions] 订阅识别层：name 唯一；access_tag 为状态聚合标识；
+# adapters 与 plugins 均为名称列表，plugins 顺序即该订阅的执行顺序。
 subscriptions:
   - name: SUBSCRIPTION_NAME
     access_tag: ACCESS_TAG_V1
@@ -29,33 +32,40 @@ subscriptions:
       - ip_translate
       - channels
 
-# 响应阶段插件：name 全局唯一，数组顺序即执行顺序。
+# [plugins] 响应阶段插件：name 全局唯一；仅被 subscription 引用时生效。
 plugins:
   - name: ip_translate
     file: ./ip_translate.json
   - name: channels
     channels:
       - name: CHANNEL_NAME
-        rate: "RATE"
+        rate: "RATE"        # 费率
         note: CHANNEL_NOTE
 
-# etag 映射：定位 subscription；同一 subscription 可被多个 etag 引用，过期时间各自独立。
+# [mapping] 请求标识到订阅的映射：同一 subscription 可被多个 etag 引用，
+# 各 etag 的过期时间相互独立。
 mapping:
-  - etag: ETAG
+  - etag: ETAG_PRIMARY
     subscription: SUBSCRIPTION_NAME
     expired_at: "2099-12-31 23:59:59"
+  - etag: ETAG_SECONDARY
+    subscription: SUBSCRIPTION_NAME
+    expired_at: "2030-12-31 23:59:59"
 
-# GeoIP 标注参数。
+# [geoip] 地理标注参数。
 geoip:
   endpoint: http://ip-api.com/batch
   batch_size: 100
   batch_interval_seconds: 4
   cache_ttl_hours: 168
 
-# 日志实例：name 唯一，default 为基准实例；path 目录须提前存在。
+# [log] 日志实例：name 唯一，default 为基准实例；path 目录须提前存在。
 log:
   - name: default
     path: ./logs
     level: info
     file_count: 7
     file_size: 10485760
+
+# 说明：输出格式由请求参数 format 指定，不在本文件配置；
+# 载体格式由来源层自动探测，节点协议由协议层统一处理。
