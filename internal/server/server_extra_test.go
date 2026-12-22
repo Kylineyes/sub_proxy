@@ -24,7 +24,7 @@ func TestEnhancePluginRewritesTrafficNode(t *testing.T) {
 	}}
 	h := newHandler(store, []plugin.Plugin{all}, fakeTable{tag: "tag1", hit: true}, fixedNow())
 
-	rec := doNodes(h, "/nodes?protocol=v2ray&etag=e&enhance_extra=1")
+	rec := doNodes(h, "/nodes?format=v2ray&etag=e&enhance_extra=1")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("期望 200，实际 %d", rec.Code)
 	}
@@ -39,7 +39,7 @@ func TestEnhancePluginRewritesTrafficNode(t *testing.T) {
 func TestNodesRejectsNonGet(t *testing.T) {
 	h := newHandler(newFakeStore(), nil, fakeTable{}, fixedNow())
 	rec := httptest.NewRecorder()
-	h.handleNodes(rec, httptest.NewRequest(http.MethodPost, "/nodes?protocol=v2ray&etag=e", nil))
+	h.handleNodes(rec, httptest.NewRequest(http.MethodPost, "/nodes?format=v2ray&etag=e", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("期望 405，实际 %d", rec.Code)
 	}

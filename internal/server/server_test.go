@@ -42,10 +42,10 @@ func TestNodesErrorOrder(t *testing.T) {
 		target string
 		want   int
 	}{
-		{"protocol缺失", "/nodes?etag=e", http.StatusNotFound},
-		{"protocol非法", "/nodes?protocol=http&etag=e", http.StatusNotFound},
-		{"etag缺失", "/nodes?protocol=v2ray", http.StatusBadRequest},
-		{"etag为空", "/nodes?protocol=v2ray&etag=", http.StatusBadRequest},
+		{"format缺失", "/nodes?etag=e", http.StatusNotFound},
+		{"format非法", "/nodes?format=http&etag=e", http.StatusNotFound},
+		{"etag缺失", "/nodes?format=v2ray", http.StatusBadRequest},
+		{"etag为空", "/nodes?format=v2ray&etag=", http.StatusBadRequest},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -57,14 +57,14 @@ func TestNodesErrorOrder(t *testing.T) {
 	}
 
 	t.Run("映射未命中", func(t *testing.T) {
-		rec := doNodes(newHandler(store, nil, fakeTable{hit: false}, now), "/nodes?protocol=v2ray&etag=e")
+		rec := doNodes(newHandler(store, nil, fakeTable{hit: false}, now), "/nodes?format=v2ray&etag=e")
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("期望 404，实际 %d", rec.Code)
 		}
 	})
 
 	t.Run("状态缺失", func(t *testing.T) {
-		rec := doNodes(newHandler(store, nil, table, now), "/nodes?protocol=v2ray&etag=e")
+		rec := doNodes(newHandler(store, nil, table, now), "/nodes?format=v2ray&etag=e")
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("期望 404，实际 %d", rec.Code)
 		}
@@ -73,7 +73,7 @@ func TestNodesErrorOrder(t *testing.T) {
 	t.Run("节点为空", func(t *testing.T) {
 		s := newFakeStore()
 		s.set("tag1", model.FormatV2Ray, &state.Snapshot{Nodes: nil})
-		rec := doNodes(newHandler(s, nil, table, now), "/nodes?protocol=v2ray&etag=e")
+		rec := doNodes(newHandler(s, nil, table, now), "/nodes?format=v2ray&etag=e")
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("期望 404，实际 %d", rec.Code)
 		}
@@ -87,7 +87,7 @@ func TestNodesSuccessOutput(t *testing.T) {
 	store.set("tag1", model.FormatClash, &state.Snapshot{Nodes: sampleNodes()})
 	h := newHandler(store, nil, fakeTable{tag: "tag1", hit: true}, fixedNow())
 
-	rec := doNodes(h, "/nodes?protocol=v2ray&etag=e")
+	rec := doNodes(h, "/nodes?format=v2ray&etag=e")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("期望 200，实际 %d", rec.Code)
 	}
@@ -98,7 +98,7 @@ func TestNodesSuccessOutput(t *testing.T) {
 		t.Fatalf("v2ray 输出不符: %q", body)
 	}
 
-	rec = doNodes(h, "/nodes?protocol=clash&etag=e")
+	rec = doNodes(h, "/nodes?format=clash&etag=e")
 	if body := rec.Body.String(); body != "CLASH:n1,n2" {
 		t.Fatalf("clash 输出不符: %q", body)
 	}
@@ -112,7 +112,7 @@ func TestEnhanceOffSkipsPluginsAndUsage(t *testing.T) {
 	p := &fakePlugin{name: "p1"}
 	h := newHandler(store, []plugin.Plugin{p}, fakeTable{tag: "tag1", hit: true}, fixedNow())
 
-	rec := doNodes(h, "/nodes?protocol=v2ray&etag=e")
+	rec := doNodes(h, "/nodes?format=v2ray&etag=e")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("期望 200，实际 %d", rec.Code)
 	}
@@ -133,7 +133,7 @@ func TestEnhanceAppendsUsageNode(t *testing.T) {
 	p := &fakePlugin{name: "p1", handle: appendSuffix("|p1")}
 	h := newHandler(store, []plugin.Plugin{p}, fakeTable{tag: "tag1", hit: true}, fixedNow())
 
-	rec := doNodes(h, "/nodes?protocol=v2ray&etag=e&enhance_extra=1")
+	rec := doNodes(h, "/nodes?format=v2ray&etag=e&enhance_extra=1")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("期望 200，实际 %d", rec.Code)
 	}
@@ -157,7 +157,7 @@ func TestEnhancePluginOrder(t *testing.T) {
 	p2 := &fakePlugin{name: "b", handle: appendSuffix("|b")}
 	h := newHandler(store, []plugin.Plugin{p1, p2}, fakeTable{tag: "tag1", hit: true}, fixedNow())
 
-	rec := doNodes(h, "/nodes?protocol=v2ray&etag=e&enhance_extra=1")
+	rec := doNodes(h, "/nodes?format=v2ray&etag=e&enhance_extra=1")
 	if body := rec.Body.String(); body != "V2RAY:n1|a|b,n2" {
 		t.Fatalf("插件顺序输出不符: %q", body)
 	}
@@ -173,7 +173,7 @@ func TestEnhancePluginErrorDegrades(t *testing.T) {
 	good := &fakePlugin{name: "good", handle: appendSuffix("|ok")}
 	h := newHandler(store, []plugin.Plugin{bad, good}, fakeTable{tag: "tag1", hit: true}, fixedNow())
 
-	rec := doNodes(h, "/nodes?protocol=v2ray&etag=e&enhance_extra=1")
+	rec := doNodes(h, "/nodes?format=v2ray&etag=e&enhance_extra=1")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("插件报错不应返回错误码，实际 %d", rec.Code)
 	}

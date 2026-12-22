@@ -1,4 +1,4 @@
-// Command jmsd 启动订阅聚合服务。
+// Command sub_proxy 启动订阅聚合服务。
 package main
 
 import (
@@ -39,7 +39,7 @@ func run() error {
 	showVersion := flag.Bool("version", false, "输出版本号")
 	flag.Parse()
 	if *showVersion {
-		fmt.Println("jmsd 0.2.0")
+		fmt.Println("sub_proxy 0.2.0")
 		return nil
 	}
 

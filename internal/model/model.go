@@ -10,6 +10,16 @@ import (
 // Format 表示订阅来源的编码格式。
 type Format string
 
+// Protocol 表示节点协议类型。
+type Protocol string
+
+const (
+	// ProtocolSS 表示 Shadowsocks 协议。
+	ProtocolSS Protocol = "ss"
+	// ProtocolVLESS 表示 VLESS 协议。
+	ProtocolVLESS Protocol = "vless"
+)
+
 const (
 	// FormatV2Ray 表示 v2ray 订阅（base64 包裹的链接列表）。
 	FormatV2Ray Format = "v2ray"
@@ -70,7 +80,7 @@ type GeoInfo struct {
 // Node 是跨格式的统一节点表示；Raw 保存 clash 原始字段以便回写。
 type Node struct {
 	Name        string         `json:"name"`
-	Protocol    string         `json:"protocol"`
+	Protocol    Protocol       `json:"protocol"`
 	Server      string         `json:"server"`
 	Port        uint16         `json:"port"`
 	Credentials Credentials    `json:"credentials"`

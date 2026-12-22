@@ -16,10 +16,10 @@ import (
 )
 
 const (
-	// protocolV2Ray 表示 v2ray 输出协议。
-	protocolV2Ray = "v2ray"
-	// protocolClash 表示 clash 输出协议。
-	protocolClash = "clash"
+	// formatV2Ray 表示 v2ray 输出格式。
+	formatV2Ray = "v2ray"
+	// formatClash 表示 clash 输出格式。
+	formatClash = "clash"
 	// enhanceQueryValue 表示 enhance_extra 开启值。
 	enhanceQueryValue = "1"
 )
@@ -85,15 +85,15 @@ func (h *handler) handlePing(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleNodes 按契约顺序处理订阅输出请求。
-// 判定顺序：protocol 非法 404 → etag 缺失 400 → 映射未命中 404 → 状态缺失 404。
+// 判定顺序：format 非法 404 → etag 缺失 400 → 映射未命中 404 → 状态缺失 404。
 func (h *handler) handleNodes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	query := r.URL.Query()
-	protocol := query.Get("protocol")
-	if protocol != protocolV2Ray && protocol != protocolClash {
+	formatValue := query.Get("format")
+	if formatValue != formatV2Ray && formatValue != formatClash {
 		http.NotFound(w, r)
 		return
 	}
@@ -115,7 +115,7 @@ func (h *handler) handleNodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	accessTag := sub.AccessTag
-	format := model.Format(protocol)
+	format := model.Format(formatValue)
 	snap, ok := h.store.Snapshot(accessTag, format)
 	if !ok || snap == nil || len(snap.Nodes) == 0 {
 		http.NotFound(w, r)
@@ -125,11 +125,11 @@ func (h *handler) handleNodes(w http.ResponseWriter, r *http.Request) {
 	if query.Get("enhance_extra") == enhanceQueryValue {
 		nodes = h.enhance(r.Context(), accessTag, nodes, snap.Usage, now, h.subPlugins[sub.Name])
 	}
-	body, err := h.encodeNodes(protocol, nodes)
+	body, err := h.encodeNodes(formatValue, nodes)
 	if err != nil {
 		h.log.Error("编码订阅失败",
 			slog.String("access_tag", accessTag),
-			slog.String("protocol", protocol),
+			slog.String("format", formatValue),
 			slog.String("error", err.Error()),
 		)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -168,8 +168,8 @@ func (h *handler) enhance(ctx context.Context, accessTag string, nodes []*model.
 }
 
 // encodeNodes 按协议选择编码器。
-func (h *handler) encodeNodes(protocol string, nodes []*model.Node) (string, error) {
-	if protocol == protocolClash {
+func (h *handler) encodeNodes(formatValue string, nodes []*model.Node) (string, error) {
+	if formatValue == formatClash {
 		return h.encodeClash(nodes)
 	}
 	return h.encodeV2Ray(nodes)

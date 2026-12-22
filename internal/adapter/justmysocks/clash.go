@@ -3,11 +3,13 @@ package justmysocks
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
 
 	"jmsproxy/internal/model"
+	"jmsproxy/internal/protocol"
 )
 
 // clashDocument 仅抽取解析所需的顶层 proxies 字段。
@@ -39,15 +41,19 @@ func ParseClash(body string) (*model.Subscription, error) {
 // clashProxyToNode 将单个 clash 代理映射转换为统一节点，并保留完整原始映射。
 func clashProxyToNode(proxy map[string]any) (*model.Node, bool) {
 	name, _ := stringValue(proxy["name"])
-	protocol, _ := stringValue(proxy["type"])
+	rawProtocol, _ := stringValue(proxy["type"])
 	server, _ := stringValue(proxy["server"])
 	portVal, ok := intValue(proxy["port"])
-	if !ok || server == "" || protocol == "" {
+	if !ok || server == "" || rawProtocol == "" {
 		return nil, false
+	}
+	nodeProtocol := model.Protocol(strings.ToLower(rawProtocol))
+	if normalized, ok := protocol.Normalize(rawProtocol); ok {
+		nodeProtocol = normalized
 	}
 	node := &model.Node{
 		Name:     name,
-		Protocol: protocol,
+		Protocol: nodeProtocol,
 		Server:   server,
 		Port:     uint16(portVal),
 		Raw:      deepCopyMap(proxy),
@@ -132,6 +138,14 @@ func intValue(v any) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// ensureTLS 按需创建并返回节点的 TLS 配置。
+func ensureTLS(node *model.Node) *model.TLSConfig {
+	if node.TLS == nil {
+		node.TLS = &model.TLSConfig{}
+	}
+	return node.TLS
 }
 
 // boolValue 将 YAML 布尔或布尔字符串转为 bool。
