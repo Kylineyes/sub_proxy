@@ -6,7 +6,7 @@ on:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-${{ github.ref }}
@@ -51,3 +51,22 @@ jobs:
           name: jmsd-linux-${{ matrix.goarch }}
           path: dist/jmsd-linux-${{ matrix.goarch }}
           if-no-files-found: error
+
+  release:
+    name: release-assets
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下载全部产物
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 发布 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/jmsd-linux-amd64
+            dist/jmsd-linux-arm64
+          generate_release_notes: true
