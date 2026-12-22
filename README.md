@@ -13,11 +13,12 @@
 - 配置加载与校验：YAML 严格解析、字段约束检查、默认值补齐。
 - 网点 adapter：`justmysocks` 站点族抓取、v2ray/clash 格式探测与统一解析。
 - 统一数据模型：订阅、节点与可选字段的指针表达，clash 原始字段透传。
-- 编码输出：v2ray base64 与 clash YAML，内部标记不进入输出。
-- 响应插件：`ip_translate` 国家城市翻译、`channels` 展示名生成。
+- 编码输出：v2ray base64 与 clash YAML，保留上游 clash 代理组与规则。
+- 响应插件：`ip_translate` 国家城市翻译、`channels` 展示名生成，并同步代理组内节点引用。
 - 状态与轮询：按 access_tag 分格式合并、单源失败保旧、周期刷新。
 - 映射与接口：etag 校验、`POST /ping`、`GET /nodes`、优雅退出。
 - 运维能力：多实例日志与轮转、凭证脱敏、GeoIP 缓存、用量统计。
+- 部署：Linux systemd 本地部署脚本，支持 install、start、stop、restart、status 等操作。 
 
 ### 计划中
 
@@ -50,6 +51,23 @@ go build -o bin/sub_proxy ./cmd/sub_proxy
 4. 健康检查：`curl -X POST http://127.0.0.1:20010/ping`，应返回 `{"data":"pong"}`。
 5. 拉取订阅：`curl "http://127.0.0.1:20010/nodes?etag=ETAG&format=v2ray&enhance_extra=1"`。
 
+## Linux systemd 本地部署
+
+脚本在工程目录内构建并注册服务，不复制到 `/opt`：
+
+```bash
+chmod +x scripts/sub_proxy-service.sh
+sudo ./scripts/sub_proxy-service.sh install
+
+./scripts/sub_proxy-service.sh status
+./scripts/sub_proxy-service.sh restart
+./scripts/sub_proxy-service.sh stop
+./scripts/sub_proxy-service.sh start
+```
+
+普通用户可使用 `SYSTEMD_SCOPE=user ./scripts/sub_proxy-service.sh install`。
+详细说明见 [docs/systemd.md](docs/systemd.md)。
+
 ## 目录结构
 
 ```text
@@ -71,6 +89,7 @@ internal/poller/                轮询调度
 internal/server/                HTTP 路由与处理器
 internal/logger/                多命名日志与轮转
 internal/mask/                  凭证脱敏
+scripts/                        Linux systemd 部署脚本
 testdata/                       脱敏后的固定样本
 docs/                           技术细则文档
 ```
