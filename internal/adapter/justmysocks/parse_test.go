@@ -113,6 +113,12 @@ func TestParseClash(t *testing.T) {
 	if *vl.TLS.Reality.ShortID != "0123456789abcdef" {
 		t.Fatalf("clash vless short-id 不符")
 	}
+	if sub.Clash == nil || len(sub.Clash.Groups) != 2 || len(sub.Clash.Rules) != 2 {
+		t.Fatalf("clash 策略未解析: %+v", sub.Clash)
+	}
+	if sub.Clash.Groups[1].Type != "url-test" || sub.Clash.Groups[1].Interval == nil {
+		t.Fatalf("代理组字段不符: %+v", sub.Clash.Groups[1])
+	}
 }
 
 // TestParseUnknown 验证无法识别的正文返回错误。
@@ -154,7 +160,7 @@ func TestRoundTripClash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("首次解析失败: %v", err)
 	}
-	encoded, err := encode.Clash(first.Nodes)
+	encoded, err := encode.Clash(first.Nodes, first.Clash, nil)
 	if err != nil {
 		t.Fatalf("编码失败: %v", err)
 	}

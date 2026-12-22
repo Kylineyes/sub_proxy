@@ -28,7 +28,21 @@ proxies:
       short-id: 0123456789abcdef
 
 proxy-groups:
-  - name: "IGNORED"
+  - name: "PROXY"
     type: select
     proxies:
+      - "NODE-ss-01@example.com:33518"
+      - "NODE-vless-01@example.com:443"
       - DIRECT
+  - name: "AUTO"
+    type: url-test
+    proxies:
+      - "NODE-ss-01@example.com:33518"
+      - "NODE-vless-01@example.com:443"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 50
+
+rules:
+  - "DOMAIN-SUFFIX,example.com,PROXY"
+  - "MATCH,PROXY"

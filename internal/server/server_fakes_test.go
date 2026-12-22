@@ -89,7 +89,9 @@ func newHandler(store state.Store, plugins []plugin.Plugin, table mapping.Table,
 		},
 		now:         func() time.Time { return now },
 		encodeV2Ray: func(nodes []*model.Node) (string, error) { return "V2RAY:" + joinNames(nodes), nil },
-		encodeClash: func(nodes []*model.Node) (string, error) { return "CLASH:" + joinNames(nodes), nil },
+		encodeClash: func(nodes []*model.Node, _ *model.ClashPolicy, _ map[string]string) (string, error) {
+			return "CLASH:" + joinNames(nodes), nil
+		},
 	}
 }
 

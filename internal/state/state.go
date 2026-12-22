@@ -14,9 +14,11 @@ import (
 type Snapshot struct {
 	Nodes     []*model.Node
 	Geo       model.GeoTable
+	Clash     *model.ClashPolicy
 	Usage     *model.Usage
 	LastSync  time.Time
 	LastError string
+	PolicyErr string
 }
 
 // Store 定义状态存取契约。
@@ -38,6 +40,7 @@ type slotKey struct {
 type slot struct {
 	nodes    []*model.Node
 	usage    *model.Usage
+	clash    *model.ClashPolicy
 	lastSync time.Time
 }
 
@@ -115,10 +118,12 @@ func (s *memStore) Update(accessTag string, format model.Format, source string, 
 	if sub == nil {
 		sl.nodes = nil
 		sl.usage = nil
+		sl.clash = nil
 		sl.lastSync = time.Now()
 	} else {
 		sl.nodes = cloneNodes(sub.Nodes)
 		sl.usage = cloneUsage(sub.Usage)
+		sl.clash = clonePolicy(sub.Clash)
 		if sub.FetchedAt.IsZero() {
 			sl.lastSync = time.Now()
 		} else {
@@ -192,13 +197,34 @@ func (s *memStore) Snapshot(accessTag string, format model.Format) (*Snapshot, b
 	if format == model.FormatClash {
 		merged = mergeClash(merged)
 	}
-	return &Snapshot{
+	snap := &Snapshot{
 		Nodes:     merged,
 		Geo:       cloneGeo(st.geo),
 		Usage:     cloneUsage(s.pickUsage(st, ordered, format)),
 		LastSync:  st.lastSync,
 		LastError: joinFailures(st.failures, ordered),
-	}, true
+	}
+	if format == model.FormatClash {
+		policy, err := mergeClashPolicies(collectPolicies(st, ordered))
+		if err != nil {
+			snap.PolicyErr = err.Error()
+		} else {
+			snap.Clash = policy
+		}
+	}
+	return snap, true
+}
+
+// collectPolicies 按来源顺序收集非空 clash 策略。
+func collectPolicies(st *tagState, ordered []string) []*model.ClashPolicy {
+	out := make([]*model.ClashPolicy, 0, len(ordered))
+	for _, src := range ordered {
+		sl := st.slots[slotKey{source: src, format: model.FormatClash}]
+		if sl != nil && sl.clash != nil {
+			out = append(out, sl.clash)
+		}
+	}
+	return out
 }
 
 // orderedSources 返回配置顺序的来源，并追加未知来源（按字典序）以保持确定性。

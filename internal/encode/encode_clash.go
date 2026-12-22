@@ -8,22 +8,15 @@ import (
 	"jmsproxy/internal/model"
 )
 
-// clashProxyGroup 表示一个选择组。
-type clashProxyGroup struct {
-	Name    string   `yaml:"name"`
-	Type    string   `yaml:"type"`
-	Proxies []string `yaml:"proxies"`
-}
-
 // clashOutput 是 clash YAML 的顶层结构，字段声明顺序即输出顺序。
 type clashOutput struct {
-	Proxies     []map[string]any  `yaml:"proxies"`
-	ProxyGroups []clashProxyGroup `yaml:"proxy-groups"`
-	Rules       []string          `yaml:"rules"`
+	Proxies     []map[string]any `yaml:"proxies"`
+	ProxyGroups []map[string]any `yaml:"proxy-groups"`
+	Rules       []string         `yaml:"rules"`
 }
 
-// Clash 输出 clash YAML 文档：proxies、单一 PROXY 选择组与 MATCH 规则。
-func Clash(nodes []*model.Node) (string, error) {
+// Clash 输出 clash YAML。存在上游策略时保留其代理组与规则，并按改名映射修正组引用。
+func Clash(nodes []*model.Node, policy *model.ClashPolicy, renames map[string]string) (string, error) {
 	proxies := make([]map[string]any, 0, len(nodes))
 	names := make([]string, 0, len(nodes)+1)
 	for _, node := range nodes {
@@ -33,19 +26,69 @@ func Clash(nodes []*model.Node) (string, error) {
 		proxies = append(proxies, buildClashProxy(node))
 		names = append(names, node.Name)
 	}
-	names = append(names, "DIRECT")
-	doc := clashOutput{
-		Proxies: proxies,
-		ProxyGroups: []clashProxyGroup{
-			{Name: "PROXY", Type: "select", Proxies: names},
-		},
-		Rules: []string{"MATCH,PROXY"},
-	}
+	groups, rules := buildPolicy(policy, names, renames)
+	doc := clashOutput{Proxies: proxies, ProxyGroups: groups, Rules: rules}
 	data, err := yaml.Marshal(doc)
 	if err != nil {
 		return "", fmt.Errorf("生成 clash YAML 失败: %w", err)
 	}
 	return string(data), nil
+}
+
+// buildPolicy 优先输出上游策略；无上游代理组时生成默认 PROXY 组。
+func buildPolicy(policy *model.ClashPolicy, names []string, renames map[string]string) (
+	[]map[string]any, []string) {
+	if policy == nil || len(policy.Groups) == 0 {
+		group := map[string]any{
+			"name": "PROXY", "type": "select", "proxies": append(names, "DIRECT"),
+		}
+		return []map[string]any{group}, []string{"MATCH,PROXY"}
+	}
+	groups := make([]map[string]any, 0, len(policy.Groups))
+	for _, item := range policy.Groups {
+		group := deepCopyMap(item.Extra)
+		group["name"] = item.Name
+		group["type"] = item.Type
+		if len(item.Proxies) > 0 {
+			group["proxies"] = mapNames(item.Proxies, renames)
+		}
+		if item.URL != "" {
+			group["url"] = item.URL
+		}
+		if item.Interval != nil {
+			group["interval"] = *item.Interval
+		}
+		if item.Tolerance != nil {
+			group["tolerance"] = *item.Tolerance
+		}
+		if item.Lazy != nil {
+			group["lazy"] = *item.Lazy
+		}
+		groups = append(groups, group)
+	}
+	rules := append([]string(nil), policy.Rules...)
+	if len(rules) == 0 {
+		rules = []string{"MATCH," + policy.Groups[0].Name}
+	}
+	return groups, rules
+}
+
+// mapNames 按改名映射替换组内引用的节点名，并去重。
+func mapNames(names []string, renames map[string]string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		mapped := name
+		if next, ok := renames[name]; ok {
+			mapped = next
+		}
+		if _, ok := seen[mapped]; ok {
+			continue
+		}
+		seen[mapped] = struct{}{}
+		out = append(out, mapped)
+	}
+	return out
 }
 
 // buildClashProxy 以 Raw 为底深拷贝，再用规范字段覆盖 name/server/port/type 等。

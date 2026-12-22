@@ -56,7 +56,10 @@ func (p *impl) Apply(ctx context.Context, pc plugin.Context, in []*model.Node) (
 		if node == nil || node.IsTraffic() {
 			continue
 		}
-		node.Name = p.displayName(node, pc.Session)
+		oldName := node.Name
+		newName := p.displayName(node, pc.Session)
+		node.Name = newName
+		pc.Session.AddRename(oldName, newName)
 	}
 	return in, nil
 }

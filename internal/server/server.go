@@ -37,7 +37,7 @@ type handler struct {
 	newTable    func([]config.Mapping, time.Time) mapping.Table
 	now         func() time.Time
 	encodeV2Ray func([]*model.Node) (string, error)
-	encodeClash func([]*model.Node) (string, error)
+	encodeClash func([]*model.Node, *model.ClashPolicy, map[string]string) (string, error)
 }
 
 // New 构建 HTTP 处理器。
@@ -121,12 +121,21 @@ func (h *handler) handleNodes(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if snap.PolicyErr != "" {
+		h.log.Error("clash 策略冲突",
+			slog.String("access_tag", accessTag),
+			slog.String("error", snap.PolicyErr),
+		)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 	nodes := model.CloneNodes(snap.Nodes)
+	var renames map[string]string
 	if query.Get("enhance_extra") == enhanceQueryValue {
-		nodes = h.enhance(r.Context(), accessTag, nodes, snap.Usage, snap.Geo, now,
+		nodes, renames = h.enhance(r.Context(), accessTag, nodes, snap.Usage, snap.Geo, now,
 			h.subPlugins[sub.Name])
 	}
-	body, err := h.encodeNodes(formatValue, nodes)
+	body, err := h.encodeNodes(formatValue, nodes, snap.Clash, renames)
 	if err != nil {
 		h.log.Error("编码订阅失败",
 			slog.String("access_tag", accessTag),
@@ -143,7 +152,8 @@ func (h *handler) handleNodes(w http.ResponseWriter, r *http.Request) {
 // enhance 先生成用量提示节点，再依次执行插件链，使插件可对该节点二次改写。
 // 单插件报错只记录日志并跳过，响应继续输出。
 func (h *handler) enhance(ctx context.Context, accessTag string, nodes []*model.Node,
-	usage *model.Usage, geo model.GeoTable, now time.Time, chain []plugin.Plugin) []*model.Node {
+	usage *model.Usage, geo model.GeoTable, now time.Time, chain []plugin.Plugin) (
+	[]*model.Node, map[string]string) {
 	if usage != nil && len(nodes) > 0 {
 		node := nodes[len(nodes)-1].Clone()
 		if node != nil {
@@ -152,7 +162,8 @@ func (h *handler) enhance(ctx context.Context, accessTag string, nodes []*model.
 			nodes = append(nodes, node)
 		}
 	}
-	pc := plugin.Context{EnhanceExtra: true, AccessTag: accessTag, Session: plugin.NewSession(geo)}
+	session := plugin.NewSession(geo)
+	pc := plugin.Context{EnhanceExtra: true, AccessTag: accessTag, Session: session}
 	for _, p := range chain {
 		out, err := p.Apply(ctx, pc, nodes)
 		if err != nil {
@@ -165,13 +176,14 @@ func (h *handler) enhance(ctx context.Context, accessTag string, nodes []*model.
 		}
 		nodes = out
 	}
-	return nodes
+	return nodes, session.Renames()
 }
 
 // encodeNodes 按协议选择编码器。
-func (h *handler) encodeNodes(formatValue string, nodes []*model.Node) (string, error) {
+func (h *handler) encodeNodes(formatValue string, nodes []*model.Node,
+	policy *model.ClashPolicy, renames map[string]string) (string, error) {
 	if formatValue == formatClash {
-		return h.encodeClash(nodes)
+		return h.encodeClash(nodes, policy, renames)
 	}
 	return h.encodeV2Ray(nodes)
 }

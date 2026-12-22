@@ -12,9 +12,11 @@ import (
 	"jmsproxy/internal/protocol"
 )
 
-// clashDocument 仅抽取解析所需的顶层 proxies 字段。
+// clashDocument 抽取 proxies、proxy-groups 与 rules。
 type clashDocument struct {
-	Proxies []map[string]any `yaml:"proxies"`
+	Proxies     []map[string]any `yaml:"proxies"`
+	ProxyGroups []map[string]any `yaml:"proxy-groups"`
+	Rules       []string         `yaml:"rules"`
 }
 
 // ParseClash 解析 clash YAML 文档，仅取顶层 proxies 列表。
@@ -31,11 +33,75 @@ func ParseClash(body string) (*model.Subscription, error) {
 		}
 		nodes = append(nodes, node)
 	}
+	policy := &model.ClashPolicy{Groups: make([]model.ProxyGroup, 0, len(doc.ProxyGroups)),
+		Rules: append([]string(nil), doc.Rules...)}
+	for _, raw := range doc.ProxyGroups {
+		if group, ok := clashGroupFromMap(raw); ok {
+			policy.Groups = append(policy.Groups, group)
+		}
+	}
 	return &model.Subscription{
 		Format:    model.FormatClash,
 		FetchedAt: time.Now(),
 		Nodes:     nodes,
+		Clash:     policy,
 	}, nil
+}
+
+// clashGroupFromMap 将上游代理组转为结构化模型，未识别字段进入 Extra。
+func clashGroupFromMap(raw map[string]any) (model.ProxyGroup, bool) {
+	name, _ := stringValue(raw["name"])
+	groupType, _ := stringValue(raw["type"])
+	if name == "" || groupType == "" {
+		return model.ProxyGroup{}, false
+	}
+	group := model.ProxyGroup{
+		Name:    name,
+		Type:    groupType,
+		Proxies: stringSlice(raw["proxies"]),
+		Extra:   map[string]any{},
+	}
+	if url, ok := stringValue(raw["url"]); ok {
+		group.URL = url
+	}
+	if interval, ok := intValue(raw["interval"]); ok {
+		group.Interval = &interval
+	}
+	if tolerance, ok := intValue(raw["tolerance"]); ok {
+		group.Tolerance = &tolerance
+	}
+	if lazy, ok := boolValue(raw["lazy"]); ok {
+		group.Lazy = &lazy
+	}
+	known := map[string]struct{}{
+		"name": {}, "type": {}, "proxies": {}, "url": {},
+		"interval": {}, "tolerance": {}, "lazy": {},
+	}
+	for key, value := range raw {
+		if _, ok := known[key]; ok {
+			continue
+		}
+		group.Extra[key] = value
+	}
+	if len(group.Extra) == 0 {
+		group.Extra = nil
+	}
+	return group, true
+}
+
+// stringSlice 将 YAML 列表转为字符串列表，非列表或空值返回 nil。
+func stringSlice(value any) []string {
+	list, ok := value.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		if text, ok := stringValue(item); ok {
+			out = append(out, text)
+		}
+	}
+	return out
 }
 
 // clashProxyToNode 将单个 clash 代理映射转换为统一节点，并保留完整原始映射。

@@ -22,8 +22,9 @@ type Key string
 // Session 保存一次请求内的插件共享数据，不写入状态，不参与编码。
 // Geo 按服务器地址索引；Values 供插件之间传递自定义结果。
 type Session struct {
-	geo    model.GeoTable
-	values map[Key]any
+	geo     model.GeoTable
+	values  map[Key]any
+	renames map[string]string
 }
 
 // NewSession 创建请求级会话，并复制传入的地理信息表。
@@ -32,7 +33,7 @@ func NewSession(geo model.GeoTable) *Session {
 	for server, info := range geo {
 		table[server] = info
 	}
-	return &Session{geo: table, values: map[Key]any{}}
+	return &Session{geo: table, values: map[Key]any{}, renames: map[string]string{}}
 }
 
 // Geo 按服务器地址读取地理信息。
@@ -94,6 +95,26 @@ func (s *Session) Get(key Key) (any, bool) {
 	}
 	value, ok := s.values[key]
 	return value, ok
+}
+
+// AddRename 记录节点旧名到新名的映射。
+func (s *Session) AddRename(oldName, newName string) {
+	if s == nil || oldName == "" || oldName == newName {
+		return
+	}
+	s.renames[oldName] = newName
+}
+
+// Renames 返回改名映射副本。
+func (s *Session) Renames() map[string]string {
+	if s == nil {
+		return nil
+	}
+	out := make(map[string]string, len(s.renames))
+	for oldName, newName := range s.renames {
+		out[oldName] = newName
+	}
+	return out
 }
 
 // Plugin 表示一个响应阶段的加工插件。

@@ -35,6 +35,20 @@ func TestEnhancePluginRewritesTrafficNode(t *testing.T) {
 	}
 }
 
+// TestNodesPolicyError 校验 clash 策略冲突时返回 500。
+func TestNodesPolicyError(t *testing.T) {
+	store := newFakeStore()
+	store.set("tag1", model.FormatClash, &state.Snapshot{
+		Nodes:     sampleNodes(),
+		PolicyErr: "多来源 MATCH 规则冲突: A / B",
+	})
+	h := newHandler(store, nil, fakeTable{tag: "tag1", hit: true}, fixedNow())
+	rec := doNodes(h, "/nodes?format=clash&etag=e")
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("期望 500，实际 %d", rec.Code)
+	}
+}
+
 // TestNodesRejectsNonGet 校验 /nodes 仅接受 GET。
 func TestNodesRejectsNonGet(t *testing.T) {
 	h := newHandler(newFakeStore(), nil, fakeTable{}, fixedNow())

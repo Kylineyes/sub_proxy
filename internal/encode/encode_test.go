@@ -45,7 +45,7 @@ func TestClashRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("解析失败: %v", err)
 	}
-	out, err := encode.Clash(first.Nodes)
+	out, err := encode.Clash(first.Nodes, first.Clash, nil)
 	if err != nil {
 		t.Fatalf("编码失败: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestClashStructure(t *testing.T) {
 			Password: model.StringPtr("EXAMPLEpass123"),
 		},
 	}}
-	out, err := encode.Clash(nodes)
+	out, err := encode.Clash(nodes, nil, nil)
 	if err != nil {
 		t.Fatalf("编码失败: %v", err)
 	}

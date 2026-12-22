@@ -39,6 +39,16 @@ func TestSessionGeoForIdentity(t *testing.T) {
 	}
 }
 
+func TestSessionRenames(t *testing.T) {
+	session := NewSession(nil)
+	session.AddRename("old", "new")
+	session.AddRename("old", "new")
+	got := session.Renames()
+	if len(got) != 1 || got["old"] != "new" {
+		t.Fatalf("改名映射异常: %+v", got)
+	}
+}
+
 func TestNilSession(t *testing.T) {
 	var session *Session
 	if _, ok := session.Geo("1.1.1.1"); ok {

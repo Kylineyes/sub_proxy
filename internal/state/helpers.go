@@ -22,6 +22,29 @@ func cloneGeo(in model.GeoTable) model.GeoTable {
 	return out
 }
 
+// clonePolicy 深拷贝 clash 策略。
+func clonePolicy(in *model.ClashPolicy) *model.ClashPolicy {
+	if in == nil {
+		return nil
+	}
+	out := &model.ClashPolicy{
+		Groups: make([]model.ProxyGroup, 0, len(in.Groups)),
+		Rules:  append([]string(nil), in.Rules...),
+	}
+	for _, group := range in.Groups {
+		copyGroup := group
+		copyGroup.Proxies = append([]string(nil), group.Proxies...)
+		if group.Extra != nil {
+			copyGroup.Extra = make(map[string]any, len(group.Extra))
+			for key, value := range group.Extra {
+				copyGroup.Extra[key] = value
+			}
+		}
+		out.Groups = append(out.Groups, copyGroup)
+	}
+	return out
+}
+
 // cloneUsage 复制用量记录。
 func cloneUsage(in *model.Usage) *model.Usage {
 	if in == nil {

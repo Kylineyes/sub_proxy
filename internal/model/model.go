@@ -37,12 +37,31 @@ type Usage struct {
 
 // Subscription 是 adapter 的唯一输出类型，也是 plugin 链的唯一输入输出类型。
 type Subscription struct {
-	Adapter   string    `json:"adapter"`
-	AccessTag string    `json:"access_tag"`
-	FetchedAt time.Time `json:"fetched_at"`
-	Format    Format    `json:"format"`
-	Nodes     []*Node   `json:"nodes"`
-	Usage     *Usage    `json:"usage,omitempty"`
+	Adapter   string       `json:"adapter"`
+	AccessTag string       `json:"access_tag"`
+	FetchedAt time.Time    `json:"fetched_at"`
+	Format    Format       `json:"format"`
+	Nodes     []*Node      `json:"nodes"`
+	Usage     *Usage       `json:"usage,omitempty"`
+	Clash     *ClashPolicy `json:"clash,omitempty"`
+}
+
+// ProxyGroup 是 clash 代理组，已知字段结构化，其余字段原样保留。
+type ProxyGroup struct {
+	Name      string         `json:"name"`
+	Type      string         `json:"type"`
+	Proxies   []string       `json:"proxies,omitempty"`
+	URL       string         `json:"url,omitempty"`
+	Interval  *int           `json:"interval,omitempty"`
+	Tolerance *int           `json:"tolerance,omitempty"`
+	Lazy      *bool          `json:"lazy,omitempty"`
+	Extra     map[string]any `json:"extra,omitempty"`
+}
+
+// ClashPolicy 保存上游 clash 的代理组与规则。
+type ClashPolicy struct {
+	Groups []ProxyGroup `json:"groups"`
+	Rules  []string     `json:"rules"`
 }
 
 // Credentials 保存协议凭证，缺失字段保持 nil。

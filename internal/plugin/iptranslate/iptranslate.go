@@ -53,7 +53,7 @@ func (p *impl) Name() string { return "ip_translate" }
 func (p *impl) Apply(ctx context.Context, pc plugin.Context, in []*model.Node) ([]*model.Node, error) {
 	seen := map[string]struct{}{}
 	for _, node := range in {
-		if node == nil || pc.Session == nil {
+		if node == nil || pc.Session == nil || node.IsTraffic() {
 			continue
 		}
 		key := node.Identity()
