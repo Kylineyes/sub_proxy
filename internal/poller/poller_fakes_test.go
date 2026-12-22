@@ -60,12 +60,17 @@ type recordStore struct {
 	updates  []updateRecord
 	failures []failureRecord
 	usages   map[string]*model.Usage
+	geos     map[string]model.GeoTable
 	updateCh chan struct{}
 }
 
 // newRecordStore 创建记录型假存储。
 func newRecordStore() *recordStore {
-	return &recordStore{usages: map[string]*model.Usage{}, updateCh: make(chan struct{}, 16)}
+	return &recordStore{
+		usages:   map[string]*model.Usage{},
+		geos:     map[string]model.GeoTable{},
+		updateCh: make(chan struct{}, 16),
+	}
 }
 
 func (s *recordStore) Update(tag string, format model.Format, source string, sub *model.Subscription) {
@@ -90,6 +95,19 @@ func (s *recordStore) SetUsage(tag string, usage *model.Usage) {
 	s.mu.Unlock()
 }
 
+func (s *recordStore) SetGeo(tag string, geo model.GeoTable) {
+	s.mu.Lock()
+	s.geos[tag] = geo
+	s.mu.Unlock()
+}
+
+// geoOf 返回某 access_tag 的地理信息表。
+func (s *recordStore) geoOf(tag string) model.GeoTable {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.geos[tag]
+}
+
 func (s *recordStore) Snapshot(string, model.Format) (*state.Snapshot, bool) { return nil, false }
 
 // snapshot 返回当前累计的更新与失败副本。
@@ -108,15 +126,19 @@ func (s *recordStore) usageOf(tag string) *model.Usage {
 	return s.usages[tag]
 }
 
-// fakeAnnotator 记录调用并写入固定地名。
+// fakeAnnotator 记录调用并返回固定地名表。
 type fakeAnnotator struct {
 	calls   int
 	country string
 }
 
-func (a *fakeAnnotator) Annotate(_ context.Context, nodes []*model.Node) {
+func (a *fakeAnnotator) Annotate(_ context.Context, nodes []*model.Node) model.GeoTable {
 	a.calls++
+	table := model.GeoTable{}
 	for _, n := range nodes {
-		n.Geo = &model.GeoInfo{Country: a.country, City: "City"}
+		if n != nil && n.Server != "" {
+			table[n.Server] = model.GeoInfo{Country: a.country, City: "City"}
+		}
 	}
+	return table
 }

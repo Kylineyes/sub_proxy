@@ -49,14 +49,28 @@ func New(cfg config.Plugin) (plugin.Plugin, error) {
 // Name 返回插件名，须与配置中的 ip_translate 保持一致。
 func (p *impl) Name() string { return "ip_translate" }
 
-// Apply 逐节点翻译国家与城市；Geo 为空的节点直接跳过，返回入参原切片。
+// Apply 通过请求级 Session 逐节点翻译国家与城市；无地理信息的节点跳过。
 func (p *impl) Apply(ctx context.Context, pc plugin.Context, in []*model.Node) ([]*model.Node, error) {
+	seen := map[string]struct{}{}
 	for _, node := range in {
-		if node == nil || node.Geo == nil {
+		if node == nil || pc.Session == nil {
 			continue
 		}
-		node.Geo.Country = p.lookup(p.country, "country", node.Geo.Country)
-		node.Geo.City = p.lookup(p.city, "city", node.Geo.City)
+		key := node.Identity()
+		if key == "" {
+			key = node.Server
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		info, ok := pc.Session.GeoFor(node)
+		if !ok {
+			continue
+		}
+		info.Country = p.lookup(p.country, "country", info.Country)
+		info.City = p.lookup(p.city, "city", info.City)
+		pc.Session.SetGeoFor(node, info)
 	}
 	return in, nil
 }

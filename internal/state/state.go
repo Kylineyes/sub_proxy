@@ -13,6 +13,7 @@ import (
 // Snapshot 是某 access_tag 在指定格式下的只读快照。
 type Snapshot struct {
 	Nodes     []*model.Node
+	Geo       model.GeoTable
 	Usage     *model.Usage
 	LastSync  time.Time
 	LastError string
@@ -22,6 +23,7 @@ type Snapshot struct {
 type Store interface {
 	Update(accessTag string, format model.Format, source string, sub *model.Subscription)
 	MarkFailed(accessTag string, source string, err error)
+	SetGeo(accessTag string, geo model.GeoTable)
 	SetUsage(accessTag string, usage *model.Usage)
 	Snapshot(accessTag string, format model.Format) (*Snapshot, bool)
 }
@@ -45,6 +47,7 @@ type tagState struct {
 	slots    map[slotKey]*slot
 	failures map[string]string
 	lastSync time.Time
+	geo      model.GeoTable
 	usage    *model.Usage
 }
 
@@ -149,6 +152,19 @@ func (s *memStore) SetUsage(accessTag string, usage *model.Usage) {
 	st.usage = cloneUsage(usage)
 }
 
+// SetGeo 将地理信息合并到 access_tag 的结果表，允许不同来源先后补充。
+func (s *memStore) SetGeo(accessTag string, geo model.GeoTable) {
+	st := s.tag(accessTag)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.geo == nil {
+		st.geo = model.GeoTable{}
+	}
+	for server, info := range geo {
+		st.geo[server] = info
+	}
+}
+
 // Snapshot 按配置顺序合并各来源槽位，无任何数据时返回 false。
 func (s *memStore) Snapshot(accessTag string, format model.Format) (*Snapshot, bool) {
 	st := s.tag(accessTag)
@@ -178,6 +194,7 @@ func (s *memStore) Snapshot(accessTag string, format model.Format) (*Snapshot, b
 	}
 	return &Snapshot{
 		Nodes:     merged,
+		Geo:       cloneGeo(st.geo),
 		Usage:     cloneUsage(s.pickUsage(st, ordered, format)),
 		LastSync:  st.lastSync,
 		LastError: joinFailures(st.failures, ordered),

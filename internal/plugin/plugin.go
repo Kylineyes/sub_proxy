@@ -13,6 +13,87 @@ import (
 type Context struct {
 	EnhanceExtra bool
 	AccessTag    string
+	Session      *Session
+}
+
+// Key 是插件间交换数据的类型化键。
+type Key string
+
+// Session 保存一次请求内的插件共享数据，不写入状态，不参与编码。
+// Geo 按服务器地址索引；Values 供插件之间传递自定义结果。
+type Session struct {
+	geo    model.GeoTable
+	values map[Key]any
+}
+
+// NewSession 创建请求级会话，并复制传入的地理信息表。
+func NewSession(geo model.GeoTable) *Session {
+	table := make(model.GeoTable, len(geo))
+	for server, info := range geo {
+		table[server] = info
+	}
+	return &Session{geo: table, values: map[Key]any{}}
+}
+
+// Geo 按服务器地址读取地理信息。
+func (s *Session) Geo(server string) (model.GeoInfo, bool) {
+	if s == nil {
+		return model.GeoInfo{}, false
+	}
+	info, ok := s.geo[server]
+	return info, ok
+}
+
+// GeoFor 先按服务器地址精确查找，再按节点服务标识回退查找。
+func (s *Session) GeoFor(node *model.Node) (model.GeoInfo, bool) {
+	if node == nil {
+		return model.GeoInfo{}, false
+	}
+	if identity := node.Identity(); identity != "" {
+		if info, ok := s.Geo(identity); ok {
+			return info, true
+		}
+	}
+	return s.Geo(node.Server)
+}
+
+// SetGeo 写入或更新某服务器地址的地理信息。
+func (s *Session) SetGeo(server string, info model.GeoInfo) {
+	if s == nil {
+		return
+	}
+	if s.geo == nil {
+		s.geo = model.GeoTable{}
+	}
+	s.geo[server] = info
+}
+
+// SetGeoFor 按节点服务标识写入地理信息，避免同一服务器的多个节点重复存储。
+func (s *Session) SetGeoFor(node *model.Node, info model.GeoInfo) {
+	if node == nil {
+		return
+	}
+	if identity := node.Identity(); identity != "" {
+		s.SetGeo(identity, info)
+	}
+	s.SetGeo(node.Server, info)
+}
+
+// Set 保存插件自定义结果。
+func (s *Session) Set(key Key, value any) {
+	if s == nil {
+		return
+	}
+	s.values[key] = value
+}
+
+// Get 读取插件自定义结果。
+func (s *Session) Get(key Key) (any, bool) {
+	if s == nil {
+		return nil, false
+	}
+	value, ok := s.values[key]
+	return value, ok
 }
 
 // Plugin 表示一个响应阶段的加工插件。

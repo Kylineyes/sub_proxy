@@ -1,6 +1,6 @@
 // Package channels 实现按通道信息生成展示名的插件。
 //
-// 展示名格式为「服务名|所在地|计费系数|通道备注」，缺项按规则省略：
+// 展示名格式为「服务名|所在地|费率+系数|通道备注」，缺项按规则省略：
 //   - 服务名取节点名最后一个 @ 之后的主机第一段，再截取尾部 s+数字（c50s1 → s1）；
 //   - 所在地在国家与城市都有时为「国家·城市」，域名查不到位置时写「域名，地址未知」，
 //     IP 且无位置时整段省略；
@@ -30,6 +30,9 @@ const (
 // channelTail 从服务器标识尾部截取通道段，如 c50s1 → s1、c50s801 → s801。
 var channelTail = regexp.MustCompile(`s[0-9]+$`)
 
+// ratePrefix 是费率段前缀。
+const ratePrefix = "费率"
+
 // impl 保存按名称索引的通道表。
 type impl struct {
 	channels map[string]config.Channel
@@ -53,13 +56,13 @@ func (p *impl) Apply(ctx context.Context, pc plugin.Context, in []*model.Node) (
 		if node == nil || node.IsTraffic() {
 			continue
 		}
-		node.Name = p.displayName(node)
+		node.Name = p.displayName(node, pc.Session)
 	}
 	return in, nil
 }
 
 // displayName 依据原始名称、Geo 与通道表拼出展示名。
-func (p *impl) displayName(node *model.Node) string {
+func (p *impl) displayName(node *model.Node, session *plugin.Session) string {
 	id, ok := serverID(node.Name, node.Server)
 	if !ok {
 		return node.Name
@@ -68,14 +71,14 @@ func (p *impl) displayName(node *model.Node) string {
 	if service == "" {
 		service = id
 	}
-	location, hasLocation := locate(node)
+	location, hasLocation := locate(node, session)
 	parts := []string{service}
 	if hasLocation {
 		parts = append(parts, location)
 	}
 	if channel, hit := p.channels[service]; hit {
 		if rate := trimmedValue(channel.Rate); rate != "" {
-			parts = append(parts, rate)
+			parts = append(parts, ratePrefix+rate)
 		}
 		if note := trimmedValue(channel.Note); note != "" {
 			parts = append(parts, note)
@@ -94,11 +97,11 @@ func trimmedValue(value *string) string {
 
 // locate 计算所在地段：国家与城市都有时为「国家·城市」；否则对域名给出固定文案；
 // IP 且无位置信息时返回 false，表示省略该段。
-func locate(node *model.Node) (string, bool) {
+func locate(node *model.Node, session *plugin.Session) (string, bool) {
 	var country, city string
-	if node.Geo != nil {
-		country = strings.TrimSpace(node.Geo.Country)
-		city = strings.TrimSpace(node.Geo.City)
+	if info, ok := session.GeoFor(node); ok {
+		country = strings.TrimSpace(info.Country)
+		city = strings.TrimSpace(info.City)
 	}
 	if country != "" && city != "" {
 		return country + locationSeparator + city, true

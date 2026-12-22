@@ -149,7 +149,9 @@ func (m *Manager) syncOnce(ctx context.Context, a config.Adapter) {
 		}
 	}
 	if m.ann != nil {
-		m.ann.Annotate(ctx, sub.Nodes)
+		if geo := m.ann.Annotate(ctx, sub.Nodes); len(geo) > 0 {
+			m.store.SetGeo(accessTag, geo)
+		}
 	}
 	m.store.Update(accessTag, sub.Format, a.Name, sub)
 }

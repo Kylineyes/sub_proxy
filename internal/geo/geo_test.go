@@ -14,12 +14,10 @@ import (
 	"jmsproxy/internal/model"
 )
 
-// discardLogger 返回丢弃输出的日志器。
 func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
-// writeSuccess 将请求项全部以成功结果返回。
 func writeSuccess(w http.ResponseWriter, req []queryItem) {
 	out := make([]queryResult, 0, len(req))
 	for _, it := range req {
@@ -28,7 +26,6 @@ func writeSuccess(w http.ResponseWriter, req []queryItem) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
-// TestAnnotateSkipsDomain 验证仅标注 IP 字面量，域名跳过。
 func TestAnnotateSkipsDomain(t *testing.T) {
 	var got []queryItem
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,20 +40,39 @@ func TestAnnotateSkipsDomain(t *testing.T) {
 
 	ann := New(config.GeoIP{Endpoint: srv.URL, BatchSize: 10, CacheTTLHours: 168}, discardLogger())
 	nodes := []*model.Node{{Name: "ip", Server: "203.0.113.10"}, {Name: "domain", Server: "example.com"}}
-	ann.Annotate(context.Background(), nodes)
+	table := ann.Annotate(context.Background(), nodes)
 
-	if nodes[0].Geo == nil || nodes[0].Geo.Country != "Japan" || nodes[0].Geo.City != "Tokyo" {
-		t.Fatalf("IP 节点应被标注: %+v", nodes[0].Geo)
+	info, ok := table["203.0.113.10"]
+	if !ok || info.Country != "Japan" || info.City != "Tokyo" {
+		t.Fatalf("IP 地址应被标注: %+v", table)
 	}
-	if nodes[1].Geo != nil {
-		t.Fatal("域名节点不应被标注")
+	if _, ok := table["example.com"]; ok {
+		t.Fatal("域名不应被标注")
 	}
 	if len(got) != 1 || got[0].Query != "203.0.113.10" {
 		t.Fatalf("仅应查询 IP: %+v", got)
 	}
 }
 
-// TestCacheAvoidsSecondRequest 验证成功结果命中缓存，不重复请求。
+func TestIdentityIndexForDomain(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req []queryItem
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		writeSuccess(w, req)
+	}))
+	defer srv.Close()
+
+	ann := New(config.GeoIP{Endpoint: srv.URL, BatchSize: 10, CacheTTLHours: 168}, discardLogger())
+	nodes := []*model.Node{
+		{Name: "JMS@c50s1.example.com:443", Server: "203.0.113.20"},
+		{Name: "JMS@c50s1.example.com:443", Server: "c50s1.example.com"},
+	}
+	table := ann.Annotate(context.Background(), nodes)
+	if info, ok := table["c50s1"]; !ok || info.Country != "Japan" {
+		t.Fatalf("应按服务标识建立索引: %+v", table)
+	}
+}
+
 func TestCacheAvoidsSecondRequest(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -71,17 +87,16 @@ func TestCacheAvoidsSecondRequest(t *testing.T) {
 	first := []*model.Node{{Name: "a", Server: "203.0.113.11"}}
 	ann.Annotate(context.Background(), first)
 	second := []*model.Node{{Name: "b", Server: "203.0.113.11"}}
-	ann.Annotate(context.Background(), second)
+	table := ann.Annotate(context.Background(), second)
 
 	if calls != 1 {
 		t.Fatalf("第二次应命中缓存: calls=%d", calls)
 	}
-	if second[0].Geo == nil || second[0].Geo.Country != "Japan" {
-		t.Fatal("缓存命中后仍应标注")
+	if info, ok := table["203.0.113.11"]; !ok || info.Country != "Japan" {
+		t.Fatal("缓存命中后仍应返回地理信息")
 	}
 }
 
-// TestBatchSplit 验证按批量大小分批请求。
 func TestBatchSplit(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -100,19 +115,16 @@ func TestBatchSplit(t *testing.T) {
 		{Name: "4", Server: "198.51.100.4"},
 		{Name: "5", Server: "198.51.100.5"},
 	}
-	ann.Annotate(context.Background(), nodes)
+	table := ann.Annotate(context.Background(), nodes)
 
 	if calls != 3 {
 		t.Fatalf("5 个 IP 按批量 2 应为 3 次请求: calls=%d", calls)
 	}
-	for _, n := range nodes {
-		if n.Geo == nil {
-			t.Fatalf("节点应被标注: %s", n.Server)
-		}
+	if len(table) != 5 {
+		t.Fatalf("应返回 5 条地理信息: %+v", table)
 	}
 }
 
-// TestBatchFailureAborts 验证任一批失败则整轮不标注。
 func TestBatchFailureAborts(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -132,14 +144,12 @@ func TestBatchFailureAborts(t *testing.T) {
 		{Name: "2", Server: "192.0.2.2"},
 		{Name: "3", Server: "192.0.2.3"},
 	}
-	ann.Annotate(context.Background(), nodes)
+	table := ann.Annotate(context.Background(), nodes)
 
 	if calls != 2 {
 		t.Fatalf("第二批失败后应停止: calls=%d", calls)
 	}
-	for _, n := range nodes {
-		if n.Geo != nil {
-			t.Fatalf("整轮失败不应标注: %s", n.Server)
-		}
+	if table != nil {
+		t.Fatalf("整轮失败应返回 nil: %+v", table)
 	}
 }

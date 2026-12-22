@@ -42,6 +42,8 @@ func (s *fakeStore) MarkFailed(string, string, error) {}
 
 func (s *fakeStore) SetUsage(string, *model.Usage) {}
 
+func (s *fakeStore) SetGeo(string, model.GeoTable) {}
+
 // Snapshot 返回预置快照。
 func (s *fakeStore) Snapshot(accessTag string, format model.Format) (*state.Snapshot, bool) {
 	snap, ok := s.snapshots[snapKey(accessTag, format)]

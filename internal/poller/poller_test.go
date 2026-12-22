@@ -50,7 +50,7 @@ func successAdapter() *fakeAdapter {
 		parse: func(string) (*model.Subscription, error) {
 			return &model.Subscription{
 				Format: model.FormatV2Ray,
-				Nodes:  []*model.Node{{Name: "n1"}, {Name: "n2"}},
+				Nodes:  []*model.Node{{Name: "n1", Server: "1.1.1.1"}, {Name: "n2", Server: "2.2.2.2"}},
 			}, nil
 		},
 	}
@@ -79,8 +79,11 @@ func TestSingleSyncThenStop(t *testing.T) {
 	if u.sub.Adapter != "inst" || u.sub.AccessTag != "tag1" || u.sub.FetchedAt.IsZero() {
 		t.Fatalf("订阅字段未正确填充: %+v", u.sub)
 	}
-	if len(u.sub.Nodes) != 2 || u.sub.Nodes[0].Geo == nil || u.sub.Nodes[0].Geo.Country != "中国" {
-		t.Fatalf("标注结果未写入: %+v", u.sub.Nodes)
+	if len(u.sub.Nodes) != 2 {
+		t.Fatalf("节点数量异常: %+v", u.sub.Nodes)
+	}
+	if geo := store.geoOf("tag1"); geo["1.1.1.1"].Country != "中国" {
+		t.Fatalf("地理信息未写入状态: %+v", geo)
 	}
 	if ann.calls != 1 {
 		t.Fatalf("标注应调用一次，实际 %d", ann.calls)

@@ -3,6 +3,7 @@ package model
 
 import (
 	"encoding/json"
+	"net"
 	"strings"
 	"time"
 )
@@ -77,6 +78,9 @@ type GeoInfo struct {
 	City    string `json:"city"`
 }
 
+// GeoTable 按服务器地址索引的地理信息表，由状态保存并在请求时提供给插件。
+type GeoTable map[string]GeoInfo
+
 // Node 是跨格式的统一节点表示；Raw 保存 clash 原始字段以便回写。
 type Node struct {
 	Name        string         `json:"name"`
@@ -88,7 +92,6 @@ type Node struct {
 	TLS         *TLSConfig     `json:"tls,omitempty"`
 	Flow        *string        `json:"flow,omitempty"`
 	UDP         *bool          `json:"udp,omitempty"`
-	Geo         *GeoInfo       `json:"geo,omitempty"`
 	Raw         map[string]any `json:"raw,omitempty"`
 	Source      string         `json:"source,omitempty"`
 }
@@ -107,6 +110,35 @@ func (n *Node) Clone() *Node {
 		return nil
 	}
 	return &out
+}
+
+// Identity 返回节点的服务标识：优先取节点名最后一个 @ 之后的主机，再取首段；
+// 无 @ 时使用 Server 字段；IP 地址直接返回。该标识用于把同一台服务器的
+// 不同访问形式（IP 与域名）关联到同一份派生数据。
+func (n *Node) Identity() string {
+	if n == nil {
+		return ""
+	}
+	authority := strings.TrimSpace(n.Server)
+	if idx := strings.LastIndex(n.Name, "@"); idx >= 0 {
+		authority = strings.TrimSpace(n.Name[idx+1:])
+	}
+	if strings.HasPrefix(authority, "[") {
+		if end := strings.Index(authority, "]"); end >= 0 {
+			authority = authority[1:end]
+		}
+	} else if idx := strings.LastIndex(authority, ":"); idx > 0 &&
+		!strings.Contains(authority[:idx], ":") {
+		authority = authority[:idx]
+	}
+	authority = strings.Trim(authority, "[]")
+	if authority == "" {
+		return ""
+	}
+	if net.ParseIP(authority) != nil {
+		return authority
+	}
+	return strings.SplitN(authority, ".", 2)[0]
 }
 
 // CloneNodes 深拷贝节点列表。

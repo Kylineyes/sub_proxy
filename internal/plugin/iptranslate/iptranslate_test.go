@@ -14,7 +14,6 @@ import (
 	"jmsproxy/internal/plugin/iptranslate"
 )
 
-// newPlugin 用 testdata 下的翻译表构造插件，供各用例复用。
 func newPlugin(t *testing.T, file string) plugin.Plugin {
 	t.Helper()
 	p, err := iptranslate.New(config.Plugin{Name: "ip_translate", File: filepath.Join("testdata", file)})
@@ -24,17 +23,16 @@ func newPlugin(t *testing.T, file string) plugin.Plugin {
 	return p
 }
 
-// apply 调用插件处理节点，出错即终止用例。
-func apply(t *testing.T, p plugin.Plugin, nodes []*model.Node) []*model.Node {
+// apply 使用请求级 Session 执行插件，返回本次会话。
+func apply(t *testing.T, p plugin.Plugin, nodes []*model.Node, geo model.GeoTable) *plugin.Session {
 	t.Helper()
-	out, err := p.Apply(context.Background(), plugin.Context{}, nodes)
-	if err != nil {
+	session := plugin.NewSession(geo)
+	if _, err := p.Apply(context.Background(), plugin.Context{Session: session}, nodes); err != nil {
 		t.Fatalf("Apply 返回错误: %v", err)
 	}
-	return out
+	return session
 }
 
-// TestNewMissingFile 校验翻译表缺失时返回错误。
 func TestNewMissingFile(t *testing.T) {
 	_, err := iptranslate.New(config.Plugin{Name: "ip_translate", File: filepath.Join("testdata", "missing.json")})
 	if err == nil {
@@ -42,7 +40,6 @@ func TestNewMissingFile(t *testing.T) {
 	}
 }
 
-// TestNewBadJSON 校验翻译表解析失败时返回错误。
 func TestNewBadJSON(t *testing.T) {
 	_, err := iptranslate.New(config.Plugin{Name: "ip_translate", File: filepath.Join("testdata", "bad.json")})
 	if err == nil {
@@ -50,7 +47,6 @@ func TestNewBadJSON(t *testing.T) {
 	}
 }
 
-// TestName 校验插件名不变。
 func TestName(t *testing.T) {
 	p := newPlugin(t, "translate.json")
 	if p.Name() != "ip_translate" {
@@ -58,47 +54,52 @@ func TestName(t *testing.T) {
 	}
 }
 
-// TestApplyHit 校验国家与城市均命中时替换为中文。
 func TestApplyHit(t *testing.T) {
 	p := newPlugin(t, "translate.json")
-	node := &model.Node{Geo: &model.GeoInfo{Country: "United States", City: "Los Angeles"}}
-	out := apply(t, p, []*model.Node{node})
-	if out[0].Geo.Country != "美国" || out[0].Geo.City != "洛杉矶" {
-		t.Fatalf("翻译结果 = %q/%q", out[0].Geo.Country, out[0].Geo.City)
+	node := &model.Node{Name: "n1", Server: "1.1.1.1"}
+	geo := model.GeoTable{"1.1.1.1": {Country: "United States", City: "Los Angeles"}}
+	session := apply(t, p, []*model.Node{node}, geo)
+	info, ok := session.Geo("1.1.1.1")
+	if !ok || info.Country != "美国" || info.City != "洛杉矶" {
+		t.Fatalf("翻译结果 = %+v", info)
 	}
 }
 
-// TestApplyMiss 校验未命中的值原样保留。
 func TestApplyMiss(t *testing.T) {
 	p := newPlugin(t, "translate.json")
-	node := &model.Node{Geo: &model.GeoInfo{Country: "Atlantis", City: "Unknown City"}}
-	out := apply(t, p, []*model.Node{node})
-	if out[0].Geo.Country != "Atlantis" || out[0].Geo.City != "Unknown City" {
-		t.Fatalf("未命中应保留原值，实际 = %q/%q", out[0].Geo.Country, out[0].Geo.City)
+	node := &model.Node{Name: "n1", Server: "1.1.1.1"}
+	geo := model.GeoTable{"1.1.1.1": {Country: "Atlantis", City: "Unknown City"}}
+	session := apply(t, p, []*model.Node{node}, geo)
+	info, _ := session.Geo("1.1.1.1")
+	if info.Country != "Atlantis" || info.City != "Unknown City" {
+		t.Fatalf("未命中应保留原值，实际 = %+v", info)
 	}
 }
 
-// TestApplyPartialHit 校验只命中一项时另一项保持原值。
 func TestApplyPartialHit(t *testing.T) {
 	p := newPlugin(t, "translate.json")
-	node := &model.Node{Geo: &model.GeoInfo{Country: "Japan", City: "Osaka"}}
-	out := apply(t, p, []*model.Node{node})
-	if out[0].Geo.Country != "日本" || out[0].Geo.City != "Osaka" {
-		t.Fatalf("部分命中结果 = %q/%q", out[0].Geo.Country, out[0].Geo.City)
+	node := &model.Node{Name: "n1", Server: "1.1.1.1"}
+	geo := model.GeoTable{"1.1.1.1": {Country: "Japan", City: "Osaka"}}
+	session := apply(t, p, []*model.Node{node}, geo)
+	info, _ := session.Geo("1.1.1.1")
+	if info.Country != "日本" || info.City != "Osaka" {
+		t.Fatalf("部分命中结果 = %+v", info)
 	}
 }
 
-// TestApplySkipNoGeo 校验 Geo 为空的节点被跳过且原切片原样返回。
 func TestApplySkipNoGeo(t *testing.T) {
 	p := newPlugin(t, "translate.json")
 	node := &model.Node{Name: "n1"}
-	out := apply(t, p, []*model.Node{nil, node})
+	out, err := p.Apply(context.Background(), plugin.Context{Session: plugin.NewSession(nil)},
+		[]*model.Node{nil, node})
+	if err != nil {
+		t.Fatalf("Apply 返回错误: %v", err)
+	}
 	if len(out) != 2 || out[1] != node {
 		t.Fatal("应原样返回原切片")
 	}
 }
 
-// TestApplyMissLogsWarn 校验未命中时通过默认 logger 写出 target=translate 的 warn 日志。
 func TestApplyMissLogsWarn(t *testing.T) {
 	var buf bytes.Buffer
 	prev := slog.Default()
@@ -106,8 +107,9 @@ func TestApplyMissLogsWarn(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	p := newPlugin(t, "translate.json")
-	node := &model.Node{Geo: &model.GeoInfo{Country: "Atlantis", City: "Los Angeles"}}
-	apply(t, p, []*model.Node{node})
+	node := &model.Node{Name: "n1", Server: "1.1.1.1"}
+	geo := model.GeoTable{"1.1.1.1": {Country: "Atlantis", City: "Los Angeles"}}
+	apply(t, p, []*model.Node{node}, geo)
 
 	log := buf.String()
 	if !strings.Contains(log, "target=translate") || !strings.Contains(log, "Atlantis") {

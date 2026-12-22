@@ -23,9 +23,9 @@ const (
 	defaultTimeout = 30 * time.Second
 )
 
-// Annotator 为节点补充国家与城市信息。
+// Annotator 查询节点地址的地理信息，返回按服务器地址索引的结果表。
 type Annotator interface {
-	Annotate(ctx context.Context, nodes []*model.Node)
+	Annotate(ctx context.Context, nodes []*model.Node) model.GeoTable
 }
 
 // geoEntry 是缓存中的一条成功结果。
@@ -87,12 +87,14 @@ func New(cfg config.GeoIP, log *slog.Logger) Annotator {
 	}
 }
 
-// Annotate 仅处理 IP 字面量，域名跳过；任一批失败则整轮不标注。
-func (a *annotator) Annotate(ctx context.Context, nodes []*model.Node) {
+// Annotate 只查询 IP 字面量，域名通过服务标识复用同一 IP 的结果；
+// 同时以 IP 与服务标识写入结果表，供域名字节点按标识查找。
+func (a *annotator) Annotate(ctx context.Context, nodes []*model.Node) model.GeoTable {
 	if len(nodes) == 0 {
-		return
+		return nil
 	}
-	index := map[string][]*model.Node{}
+	servers := map[string]struct{}{}
+	identityOf := map[string]string{}
 	for _, n := range nodes {
 		if n == nil {
 			continue
@@ -100,16 +102,19 @@ func (a *annotator) Annotate(ctx context.Context, nodes []*model.Node) {
 		if net.ParseIP(n.Server) == nil {
 			continue
 		}
-		index[n.Server] = append(index[n.Server], n)
+		servers[n.Server] = struct{}{}
+		if identity := n.Identity(); identity != "" {
+			identityOf[n.Server] = identity
+		}
 	}
-	if len(index) == 0 {
-		return
+	if len(servers) == 0 {
+		return nil
 	}
 	now := time.Now()
 	resolved := map[string]geoEntry{}
-	pending := make([]string, 0, len(index))
+	pending := make([]string, 0, len(servers))
 	cache.mu.Lock()
-	for ip := range index {
+	for ip := range servers {
 		if e, ok := cache.items[ip]; ok && now.Before(e.expire) {
 			resolved[ip] = e
 			continue
@@ -120,7 +125,7 @@ func (a *annotator) Annotate(ctx context.Context, nodes []*model.Node) {
 	if len(pending) > 0 {
 		fetched, ok := a.query(ctx, pending)
 		if !ok {
-			return
+			return nil
 		}
 		cache.mu.Lock()
 		for ip, e := range fetched {
@@ -132,7 +137,15 @@ func (a *annotator) Annotate(ctx context.Context, nodes []*model.Node) {
 		}
 		cache.mu.Unlock()
 	}
-	a.apply(index, resolved)
+	table := make(model.GeoTable, len(resolved))
+	for ip, e := range resolved {
+		info := model.GeoInfo{Country: e.country, City: e.city}
+		table[ip] = info
+		if identity := identityOf[ip]; identity != "" {
+			table[identity] = info
+		}
+	}
+	return table
 }
 
 // query 按批查询，批间等待；任一批失败即返回 false。
@@ -201,19 +214,6 @@ func (a *annotator) post(ctx context.Context, ips []string) (map[string]geoEntry
 		out[r.Query] = geoEntry{country: r.Country, city: r.City}
 	}
 	return out, true
-}
-
-// apply 将成功结果写入节点。
-func (a *annotator) apply(index map[string][]*model.Node, resolved map[string]geoEntry) {
-	for ip, nodes := range index {
-		e, ok := resolved[ip]
-		if !ok {
-			continue
-		}
-		for _, n := range nodes {
-			n.Geo = &model.GeoInfo{Country: e.country, City: e.city}
-		}
-	}
 }
 
 // warn 输出警告日志，允许日志器为空。
