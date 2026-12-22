@@ -24,9 +24,21 @@ adapters:
   - name: demo_v2ray
     type: justmysocks
     url: https://example.com/members/getsub.php?service=DEMO&id=DEMO
-    access_tag: demo
     sync_frequency: 600
     usage: https://example.com/members/getbwcounter.php?service=DEMO&id=DEMO
+  - name: demo_clash
+    type: justmysocks
+    url: https://example.com/members/getsub.php?service=DEMO&id=DEMO&format=clash
+
+subscriptions:
+  - name: demo
+    access_tag: demo
+    adapters:
+      - demo_v2ray
+      - demo_clash
+    plugins:
+      - ip_translate
+      - channels
 
 plugins:
   - name: ip_translate
@@ -39,7 +51,7 @@ plugins:
 
 mapping:
   - etag: ETAG
-    access_tag: demo
+    subscription: demo
     expired_at: "2099-12-31 23:59:59"
 
 log:
@@ -54,8 +66,13 @@ log:
 func docs(lines ...string) string { return strings.Join(lines, "\n") + "\n" }
 
 // adapterLine 生成单行 adapter 字面量。
-func adapterLine(name, url, tag string) string {
-	return "  - {name: " + name + ", type: t, url: \"" + url + "\", access_tag: " + tag + "}"
+func adapterLine(name, url string) string {
+	return "  - {name: " + name + ", type: t, url: \"" + url + "\"}"
+}
+
+// adapterUsageLine 生成带用量的单行 adapter 字面量。
+func adapterUsageLine(name, url, usage string) string {
+	return "  - {name: " + name + ", type: t, url: \"" + url + "\", usage: \"" + usage + "\"}"
 }
 
 // logLine 生成单行 log 字面量。
@@ -68,16 +85,19 @@ func TestLoadValid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("期望加载成功，实际失败: %v", err)
 	}
-	if cfg.Port != 20010 || len(cfg.Adapters) != 1 || len(cfg.Log) != 1 {
+	if cfg.Port != 20010 || len(cfg.Adapters) != 2 || len(cfg.Subscriptions) != 1 {
 		t.Fatalf("解析结果异常: %+v", cfg)
 	}
 	if cfg.GeoIP.BatchSize != 100 || cfg.GeoIP.CacheTTLHours != 168 {
 		t.Fatalf("GeoIP 默认值未生效: %+v", cfg.GeoIP)
 	}
+	tags := cfg.AdapterAccessTag()
+	if tags["demo_v2ray"] != "demo" || tags["demo_clash"] != "demo" {
+		t.Fatalf("access_tag 解析异常: %+v", tags)
+	}
 }
 
 func TestLoadInvalid(t *testing.T) {
-	head := []string{"host: h", "port: 1"}
 	cases := []struct {
 		name string
 		body string
@@ -85,26 +105,52 @@ func TestLoadInvalid(t *testing.T) {
 		{"端口为零", docs("host: h", "port: 0", "adapters: []", "log: []")},
 		{"未知字段", docs("host: h", "port: 1", "unknown: true")},
 		{"适配器重复", docs(
-			head[0], head[1], "adapters:",
-			adapterLine("a", "https://e.com/x", "x"),
-			adapterLine("a", "https://e.com/y", "x"),
+			"host: h", "port: 1", "adapters:",
+			adapterLine("a", "https://e.com/x"),
+			adapterLine("a", "https://e.com/y"),
+			"subscriptions:",
+			"  - {name: s, access_tag: t, adapters: [a]}",
+			"log:", logLine("info"),
+		)},
+		{"订阅引用未知适配器", docs(
+			"host: h", "port: 1", "adapters:", adapterLine("a", "https://e.com/x"),
+			"subscriptions:", "  - {name: s, access_tag: t, adapters: [missing]}",
+			"log:", logLine("info"),
+		)},
+		{"适配器被重复引用", docs(
+			"host: h", "port: 1", "adapters:", adapterLine("a", "https://e.com/x"),
+			"subscriptions:",
+			"  - {name: s1, access_tag: t, adapters: [a]}",
+			"  - {name: s2, access_tag: u, adapters: [a]}",
 			"log:", logLine("info"),
 		)},
 		{"用量重复", docs(
-			head[0], head[1], "adapters:",
-			"  - {name: a, type: t, url: \"https://e.com/x\", access_tag: x, usage: \"https://e.com/u\"}",
-			"  - {name: b, type: t, url: \"https://e.com/y\", access_tag: x, usage: \"https://e.com/v\"}",
+			"host: h", "port: 1", "adapters:",
+			adapterUsageLine("a", "https://e.com/x", "https://e.com/u"),
+			adapterUsageLine("b", "https://e.com/y", "https://e.com/v"),
+			"subscriptions:", "  - {name: s, access_tag: t, adapters: [a, b]}",
+			"log:", logLine("info"),
+		)},
+		{"订阅引用未知插件", docs(
+			"host: h", "port: 1", "adapters:", adapterLine("a", "https://e.com/x"),
+			"subscriptions:", "  - {name: s, access_tag: t, adapters: [a], plugins: [missing]}",
+			"log:", logLine("info"),
+		)},
+		{"映射引用未知订阅", docs(
+			"host: h", "port: 1", "adapters:", adapterLine("a", "https://e.com/x"),
+			"subscriptions:", "  - {name: s, access_tag: t, adapters: [a]}",
+			"mapping:", "  - {etag: E, subscription: missing, expired_at: \"2099-12-31\"}",
 			"log:", logLine("info"),
 		)},
 		{"日志级别非法", docs(
-			head[0], head[1], "adapters:",
-			adapterLine("a", "https://e.com/x", "x"),
+			"host: h", "port: 1", "adapters:", adapterLine("a", "https://e.com/x"),
+			"subscriptions:", "  - {name: s, access_tag: t, adapters: [a]}",
 			"log:", logLine("verbose"),
 		)},
 		{"映射过期格式非法", docs(
-			head[0], head[1], "adapters:",
-			adapterLine("a", "https://e.com/x", "x"),
-			"mapping:", "  - {etag: E, access_tag: x, expired_at: \"2099/12/31\"}",
+			"host: h", "port: 1", "adapters:", adapterLine("a", "https://e.com/x"),
+			"subscriptions:", "  - {name: s, access_tag: t, adapters: [a]}",
+			"mapping:", "  - {etag: E, subscription: s, expired_at: \"2099/12/31\"}",
 			"log:", logLine("info"),
 		)},
 	}
@@ -118,7 +164,7 @@ func TestLoadInvalid(t *testing.T) {
 }
 
 func TestMappingExpiry(t *testing.T) {
-	m := Mapping{Etag: "E", AccessTag: "a", ExpiredAt: "2099-12-31"}
+	m := Mapping{Etag: "E", Subscription: "s", ExpiredAt: "2099-12-31"}
 	expiry, err := m.Expiry()
 	if err != nil {
 		t.Fatalf("解析失败: %v", err)

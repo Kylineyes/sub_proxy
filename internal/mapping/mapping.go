@@ -1,4 +1,4 @@
-// Package mapping 实现 etag 到 access_tag 的精确映射。
+// Package mapping 实现 etag 到 subscription 的精确映射。
 package mapping
 
 import (
@@ -9,14 +9,14 @@ import (
 
 // Table 表示某一时刻生效的映射表。
 type Table interface {
-	// CheckTag 返回 etag 对应的 access_tag。
+	// CheckTag 返回 etag 对应的 subscription 名称。
 	CheckTag(etag string, now time.Time) (string, bool)
 }
 
 // entry 是映射表中的一条有效记录。
 type entry struct {
-	etag      string
-	accessTag string
+	etag         string
+	subscription string
 }
 
 // table 是 Table 的默认实现。
@@ -35,7 +35,7 @@ func New(mappings []config.Mapping, now time.Time) Table {
 		if expiry.Before(now) {
 			continue
 		}
-		entries = append(entries, entry{etag: m.Etag, accessTag: m.AccessTag})
+		entries = append(entries, entry{etag: m.Etag, subscription: m.Subscription})
 	}
 	return &table{entries: entries}
 }
@@ -45,7 +45,7 @@ func New(mappings []config.Mapping, now time.Time) Table {
 func (t *table) CheckTag(etag string, _ time.Time) (string, bool) {
 	for _, e := range t.entries {
 		if e.etag == etag {
-			return e.accessTag, true
+			return e.subscription, true
 		}
 	}
 	return "", false

@@ -23,7 +23,13 @@ func newDiscardLogger() *slog.Logger {
 func buildManager(fa *fakeAdapter, store *recordStore, ann *fakeAnnotator, a config.Adapter) *Manager {
 	reg := adapter.NewRegistry()
 	reg.Register(fa)
-	return New(&config.Config{Adapters: []config.Adapter{a}}, reg, store, ann, newDiscardLogger())
+	cfg := &config.Config{
+		Adapters: []config.Adapter{a},
+		Subscriptions: []config.Subscription{
+			{Name: "sub1", AccessTag: "tag1", Adapters: []string{a.Name}},
+		},
+	}
+	return New(cfg, reg, store, ann, newDiscardLogger())
 }
 
 // waitUpdate 在超时前等待一次同步完成。
@@ -55,7 +61,7 @@ func TestSingleSyncThenStop(t *testing.T) {
 	fa := successAdapter()
 	store := newRecordStore()
 	ann := &fakeAnnotator{country: "中国"}
-	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", AccessTag: "tag1"}
+	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub"}
 	m := buildManager(fa, store, ann, a)
 
 	m.Start(context.Background())
@@ -90,7 +96,7 @@ func TestFetchFailure(t *testing.T) {
 		return "", errors.New("上游失败 https://x/sub?service=ABCDEFGH&id=12345678")
 	}}
 	store := newRecordStore()
-	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", AccessTag: "tag1"}
+	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub"}
 	m := buildManager(fa, store, &fakeAnnotator{}, a)
 
 	m.Start(context.Background())
@@ -113,7 +119,7 @@ func TestParseFailure(t *testing.T) {
 		parse:    func(string) (*model.Subscription, error) { return nil, errors.New("解析失败") },
 	}
 	store := newRecordStore()
-	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", AccessTag: "tag1"}
+	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub"}
 	m := buildManager(fa, store, &fakeAnnotator{}, a)
 
 	m.Start(context.Background())
@@ -136,7 +142,7 @@ func TestUsageParsed(t *testing.T) {
 		return "body", nil
 	}
 	store := newRecordStore()
-	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", AccessTag: "tag1", Usage: usageURL}
+	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", Usage: usageURL}
 	m := buildManager(fa, store, &fakeAnnotator{}, a)
 
 	m.Start(context.Background())
@@ -170,7 +176,7 @@ func TestUsageFailureIndependent(t *testing.T) {
 		return "body", nil
 	}
 	store := newRecordStore()
-	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", AccessTag: "tag1", Usage: usageURL}
+	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", Usage: usageURL}
 	m := buildManager(fa, store, &fakeAnnotator{}, a)
 
 	m.Start(context.Background())
@@ -193,7 +199,7 @@ func TestUsageFailureIndependent(t *testing.T) {
 func TestPeriodicRepeat(t *testing.T) {
 	fa := successAdapter()
 	store := newRecordStore()
-	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", AccessTag: "tag1", SyncFrequency: 1}
+	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", SyncFrequency: 1}
 	m := buildManager(fa, store, &fakeAnnotator{}, a)
 
 	m.Start(context.Background())
@@ -216,7 +222,7 @@ func TestStopCancelsBlockingFetch(t *testing.T) {
 		return "", ctx.Err()
 	}}
 	store := newRecordStore()
-	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub", AccessTag: "tag1"}
+	a := config.Adapter{Name: "inst", Type: "fake", URL: "https://x/sub"}
 	m := buildManager(fa, store, &fakeAnnotator{}, a)
 
 	m.Start(context.Background())

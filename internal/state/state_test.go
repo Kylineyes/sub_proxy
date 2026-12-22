@@ -16,18 +16,20 @@ func newNode(name, server string) *model.Node {
 	return &model.Node{Name: name, Protocol: "ss", Server: server, Port: 443}
 }
 
-// newAdapters 构造两个 access_tag 共三个来源的配置。
-func newAdapters() []config.Adapter {
-	return []config.Adapter{
-		{Name: "a1", AccessTag: "t"},
-		{Name: "a2", AccessTag: "t"},
-		{Name: "b1", AccessTag: "u"},
+// newConfig 构造两个 access_tag 共三个来源的订阅配置。
+func newConfig() *config.Config {
+	return &config.Config{
+		Adapters: []config.Adapter{{Name: "a1"}, {Name: "a2"}, {Name: "b1"}},
+		Subscriptions: []config.Subscription{
+			{Name: "s1", AccessTag: "t", Adapters: []string{"a1", "a2"}},
+			{Name: "s2", AccessTag: "u", Adapters: []string{"b1"}},
+		},
 	}
 }
 
 // TestSnapshotEmpty 验证无数据时返回 false。
 func TestSnapshotEmpty(t *testing.T) {
-	store := NewStore(newAdapters())
+	store := NewStore(newConfig())
 	if _, ok := store.Snapshot("t", model.FormatV2Ray); ok {
 		t.Fatal("无数据时 Snapshot 应返回 false")
 	}
@@ -38,7 +40,7 @@ func TestSnapshotEmpty(t *testing.T) {
 
 // TestUpdateMergeOrder 验证按配置顺序合并并刷新 LastSync。
 func TestUpdateMergeOrder(t *testing.T) {
-	store := NewStore(newAdapters())
+	store := NewStore(newConfig())
 	early := time.Date(2024, 3, 19, 8, 0, 0, 0, time.UTC)
 	late := early.Add(time.Minute)
 	store.Update("t", model.FormatV2Ray, "a2", &model.Subscription{
@@ -66,7 +68,7 @@ func TestUpdateMergeOrder(t *testing.T) {
 
 // TestMarkFailedKeepsData 验证失败记录错误但保留旧数据，恢复后清除错误。
 func TestMarkFailedKeepsData(t *testing.T) {
-	store := NewStore(newAdapters())
+	store := NewStore(newConfig())
 	store.Update("t", model.FormatV2Ray, "a1", &model.Subscription{
 		FetchedAt: time.Now(),
 		Nodes:     []*model.Node{newNode("n1", "1.1.1.1")},
@@ -91,7 +93,7 @@ func TestMarkFailedKeepsData(t *testing.T) {
 
 // TestSetUsage 验证按 access_tag 保存用量。
 func TestSetUsage(t *testing.T) {
-	store := NewStore(newAdapters())
+	store := NewStore(newConfig())
 	store.Update("t", model.FormatV2Ray, "a1", &model.Subscription{
 		FetchedAt: time.Now(),
 		Nodes:     []*model.Node{newNode("n1", "1.1.1.1")},
@@ -111,7 +113,7 @@ func TestSetUsage(t *testing.T) {
 
 // TestClashMergeDedupe 验证 clash 合并去重与序号后缀。
 func TestClashMergeDedupe(t *testing.T) {
-	store := NewStore(newAdapters())
+	store := NewStore(newConfig())
 	nodes := []*model.Node{
 		newNode("A", "1.1.1.1"),
 		newNode("A", "1.1.1.1"),
@@ -137,7 +139,7 @@ func TestClashMergeDedupe(t *testing.T) {
 
 // TestConcurrentAccess 验证读写并发安全。
 func TestConcurrentAccess(t *testing.T) {
-	store := NewStore(newAdapters())
+	store := NewStore(newConfig())
 	var wg sync.WaitGroup
 	for i := 0; i < 8; i++ {
 		wg.Add(1)

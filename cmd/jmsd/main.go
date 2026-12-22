@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"jmsproxy/internal/adapter"
-	"jmsproxy/internal/adapter/justmysocks"
+	"jmsproxy/internal/adapter/builtin"
 	"jmsproxy/internal/config"
 	"jmsproxy/internal/geo"
 	"jmsproxy/internal/logger"
@@ -39,7 +39,7 @@ func run() error {
 	showVersion := flag.Bool("version", false, "输出版本号")
 	flag.Parse()
 	if *showVersion {
-		fmt.Println("jmsd 0.1.0")
+		fmt.Println("jmsd 0.2.0")
 		return nil
 	}
 
@@ -56,7 +56,9 @@ func run() error {
 	baseLog := logSet.Logger("default")
 
 	registry := adapter.NewRegistry()
-	registry.Register(justmysocks.New(nil))
+	if err := builtin.RegisterAll(registry); err != nil {
+		return err
+	}
 	for _, a := range cfg.Adapters {
 		if _, ok := registry.Get(a.Type); !ok {
 			return fmt.Errorf("adapter 类型未注册: %s", a.Type)
@@ -66,12 +68,16 @@ func run() error {
 	pluginRegistry := plugin.NewRegistry()
 	pluginRegistry.Register("ip_translate", iptranslate.New)
 	pluginRegistry.Register("channels", channels.New)
-	plugins, err := pluginRegistry.Build(cfg.Plugins)
+	builtPlugins, err := pluginRegistry.Build(cfg.Plugins)
 	if err != nil {
 		return err
 	}
+	plugins := make(map[string]plugin.Plugin, len(builtPlugins))
+	for _, p := range builtPlugins {
+		plugins[p.Name()] = p
+	}
 
-	store := state.NewStore(cfg.Adapters)
+	store := state.NewStore(cfg)
 	annotator := geo.New(cfg.GeoIP, baseLog)
 	manager := poller.New(cfg, registry, store, annotator, baseLog)
 

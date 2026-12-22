@@ -33,6 +33,7 @@ type Manager struct {
 	store  state.Store
 	ann    geo.Annotator
 	logger *slog.Logger
+	tags   map[string]string
 
 	mu      sync.Mutex
 	cancel  context.CancelFunc
@@ -46,7 +47,14 @@ func New(cfg *config.Config, reg *adapter.Registry, store state.Store, ann geo.A
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Manager{cfg: cfg, reg: reg, store: store, ann: ann, logger: logger}
+	return &Manager{
+		cfg:    cfg,
+		reg:    reg,
+		store:  store,
+		ann:    ann,
+		logger: logger,
+		tags:   cfg.AdapterAccessTag(),
+	}
 }
 
 // Start 为每个 adapter 实例启动一个轮询 goroutine，并立即同步一次。
@@ -102,27 +110,33 @@ func (m *Manager) loop(ctx context.Context, a config.Adapter) {
 
 // syncOnce 完成单个 adapter 实例的一次同步。
 func (m *Manager) syncOnce(ctx context.Context, a config.Adapter) {
+	accessTag, ok := m.tags[a.Name]
+	if !ok {
+		err := fmt.Errorf("adapter 未被任何 subscription 引用: %s", a.Name)
+		m.warn("adapter 未配置订阅", a, err)
+		return
+	}
 	ad, ok := m.reg.Get(a.Type)
 	if !ok {
 		err := fmt.Errorf("adapter 类型未注册: %s", a.Type)
-		m.store.MarkFailed(a.AccessTag, a.Name, err)
+		m.store.MarkFailed(accessTag, a.Name, err)
 		m.warn("adapter 类型未注册", a, err)
 		return
 	}
 	body, err := ad.Fetch(ctx, a.URL)
 	if err != nil {
-		m.store.MarkFailed(a.AccessTag, a.Name, err)
+		m.store.MarkFailed(accessTag, a.Name, err)
 		m.warn("订阅抓取失败", a, err)
 		return
 	}
 	sub, err := ad.Parse(body)
 	if err != nil {
-		m.store.MarkFailed(a.AccessTag, a.Name, err)
+		m.store.MarkFailed(accessTag, a.Name, err)
 		m.warn("订阅解析失败", a, err)
 		return
 	}
 	sub.Adapter = a.Name
-	sub.AccessTag = a.AccessTag
+	sub.AccessTag = accessTag
 	sub.FetchedAt = time.Now()
 	if a.Usage != "" {
 		usage, usageErr := m.fetchUsage(ctx, ad, a.Usage)
@@ -131,13 +145,13 @@ func (m *Manager) syncOnce(ctx context.Context, a config.Adapter) {
 			m.warn("用量抓取失败", a, usageErr)
 		} else {
 			sub.Usage = usage
-			m.store.SetUsage(a.AccessTag, usage)
+			m.store.SetUsage(accessTag, usage)
 		}
 	}
 	if m.ann != nil {
 		m.ann.Annotate(ctx, sub.Nodes)
 	}
-	m.store.Update(a.AccessTag, sub.Format, a.Name, sub)
+	m.store.Update(accessTag, sub.Format, a.Name, sub)
 }
 
 // fetchUsage 抓取并解析用量接口返回的 JSON。
@@ -179,7 +193,7 @@ func clampResetDay(v int) int {
 func (m *Manager) warn(msg string, a config.Adapter, err error) {
 	m.logger.Warn(msg,
 		slog.String("adapter", a.Name),
-		slog.String("access_tag", a.AccessTag),
+		slog.String("access_tag", m.tags[a.Name]),
 		slog.String("error", mask.Credentials(err.Error())),
 	)
 }

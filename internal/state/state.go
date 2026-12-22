@@ -63,17 +63,15 @@ type memStore struct {
 	tags  map[string]*tagState
 }
 
-// NewStore 按配置中的实例顺序创建状态存储。
-func NewStore(adapters []config.Adapter) Store {
+// NewStore 按订阅配置中的 access_tag 与 adapter 顺序创建状态存储。
+func NewStore(cfg *config.Config) Store {
 	s := &memStore{
 		order: map[string][]string{},
 		tags:  map[string]*tagState{},
 	}
-	for _, a := range adapters {
-		if _, ok := s.tags[a.AccessTag]; !ok {
-			s.tags[a.AccessTag] = newTagState()
-		}
-		s.order[a.AccessTag] = append(s.order[a.AccessTag], a.Name)
+	for tag, names := range cfg.AccessTagAdapters() {
+		s.tags[tag] = newTagState()
+		s.order[tag] = names
 	}
 	return s
 }

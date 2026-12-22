@@ -14,13 +14,14 @@ import (
 
 // Config 是工程顶层配置。
 type Config struct {
-	Host     string    `yaml:"host"`
-	Port     uint16    `yaml:"port"`
-	Adapters []Adapter `yaml:"adapters"`
-	Plugins  []Plugin  `yaml:"plugins"`
-	Mapping  []Mapping `yaml:"mapping"`
-	GeoIP    GeoIP     `yaml:"geoip"`
-	Log      []Log     `yaml:"log"`
+	Host          string         `yaml:"host"`
+	Port          uint16         `yaml:"port"`
+	Adapters      []Adapter      `yaml:"adapters"`
+	Subscriptions []Subscription `yaml:"subscriptions"`
+	Plugins       []Plugin       `yaml:"plugins"`
+	Mapping       []Mapping      `yaml:"mapping"`
+	GeoIP         GeoIP          `yaml:"geoip"`
+	Log           []Log          `yaml:"log"`
 }
 
 // Adapter 描述一个网点实例。
@@ -28,9 +29,16 @@ type Adapter struct {
 	Name          string `yaml:"name"`
 	Type          string `yaml:"type"`
 	URL           string `yaml:"url"`
-	AccessTag     string `yaml:"access_tag"`
 	SyncFrequency uint64 `yaml:"sync_frequency"`
 	Usage         string `yaml:"usage"`
+}
+
+// Subscription 描述一个对外订阅：聚合若干 adapter，并指定响应阶段的插件链。
+type Subscription struct {
+	Name      string   `yaml:"name"`
+	AccessTag string   `yaml:"access_tag"`
+	Adapters  []string `yaml:"adapters"`
+	Plugins   []string `yaml:"plugins"`
 }
 
 // Plugin 描述一个插件实例。
@@ -47,11 +55,11 @@ type Channel struct {
 	Note *string `yaml:"note"`
 }
 
-// Mapping 描述 etag 到 access_tag 的映射。
+// Mapping 描述 etag 到 subscription 的映射。
 type Mapping struct {
-	Etag      string `yaml:"etag"`
-	AccessTag string `yaml:"access_tag"`
-	ExpiredAt string `yaml:"expired_at"`
+	Etag         string `yaml:"etag"`
+	Subscription string `yaml:"subscription"`
+	ExpiredAt    string `yaml:"expired_at"`
 }
 
 // GeoIP 描述地理位置查询参数。
@@ -132,6 +140,9 @@ func (c *Config) Validate() error {
 	if err := c.validatePlugins(); err != nil {
 		return err
 	}
+	if err := c.validateSubscriptions(); err != nil {
+		return err
+	}
 	if err := c.validateMapping(); err != nil {
 		return err
 	}
@@ -146,7 +157,6 @@ func (c *Config) validateAdapters() error {
 		return fmt.Errorf("adapters 不能为空")
 	}
 	names := map[string]struct{}{}
-	usageByTag := map[string]string{}
 	for i := range c.Adapters {
 		a := c.Adapters[i]
 		if strings.TrimSpace(a.Name) == "" {
@@ -159,9 +169,6 @@ func (c *Config) validateAdapters() error {
 		if strings.TrimSpace(a.Type) == "" {
 			return fmt.Errorf("adapters[%s].type 不能为空", a.Name)
 		}
-		if strings.TrimSpace(a.AccessTag) == "" {
-			return fmt.Errorf("adapters[%s].access_tag 不能为空", a.Name)
-		}
 		if err := checkHTTPS(a.URL); err != nil {
 			return fmt.Errorf("adapters[%s].url 非法: %w", a.Name, err)
 		}
@@ -169,10 +176,81 @@ func (c *Config) validateAdapters() error {
 			if err := checkHTTPS(a.Usage); err != nil {
 				return fmt.Errorf("adapters[%s].usage 非法: %w", a.Name, err)
 			}
-			if prev, ok := usageByTag[a.AccessTag]; ok {
-				return fmt.Errorf("access_tag %s 的 usage 重复配置: %s 与 %s", a.AccessTag, prev, a.Name)
+		}
+	}
+	return nil
+}
+
+// validateSubscriptions 校验订阅引用、适配器归属与插件引用。
+func (c *Config) validateSubscriptions() error {
+	if len(c.Subscriptions) == 0 {
+		return fmt.Errorf("subscriptions 不能为空")
+	}
+	adapterNames := map[string]struct{}{}
+	for _, a := range c.Adapters {
+		adapterNames[a.Name] = struct{}{}
+	}
+	pluginNames := map[string]struct{}{}
+	for _, p := range c.Plugins {
+		pluginNames[p.Name] = struct{}{}
+	}
+	subNames := map[string]struct{}{}
+	adapterOwner := map[string]string{}
+	usageByTag := map[string]string{}
+	for i := range c.Subscriptions {
+		s := c.Subscriptions[i]
+		if strings.TrimSpace(s.Name) == "" {
+			return fmt.Errorf("subscriptions[%d].name 不能为空", i)
+		}
+		if _, ok := subNames[s.Name]; ok {
+			return fmt.Errorf("subscriptions 名称重复: %s", s.Name)
+		}
+		subNames[s.Name] = struct{}{}
+		if strings.TrimSpace(s.AccessTag) == "" {
+			return fmt.Errorf("subscriptions[%s].access_tag 不能为空", s.Name)
+		}
+		if len(s.Adapters) == 0 {
+			return fmt.Errorf("subscriptions[%s].adapters 不能为空", s.Name)
+		}
+		seenAdapter := map[string]struct{}{}
+		for _, name := range s.Adapters {
+			if _, ok := adapterNames[name]; !ok {
+				return fmt.Errorf("subscriptions[%s] 引用了不存在的 adapter: %s", s.Name, name)
 			}
-			usageByTag[a.AccessTag] = a.Name
+			if _, ok := seenAdapter[name]; ok {
+				return fmt.Errorf("subscriptions[%s] 的 adapters 重复: %s", s.Name, name)
+			}
+			seenAdapter[name] = struct{}{}
+			if owner, ok := adapterOwner[name]; ok {
+				return fmt.Errorf("adapter %s 同时被 %s 与 %s 引用", name, owner, s.Name)
+			}
+			adapterOwner[name] = s.Name
+		}
+		seenPlugin := map[string]struct{}{}
+		for _, name := range s.Plugins {
+			if _, ok := pluginNames[name]; !ok {
+				return fmt.Errorf("subscriptions[%s] 引用了不存在的 plugin: %s", s.Name, name)
+			}
+			if _, ok := seenPlugin[name]; ok {
+				return fmt.Errorf("subscriptions[%s] 的 plugins 重复: %s", s.Name, name)
+			}
+			seenPlugin[name] = struct{}{}
+		}
+		for _, name := range s.Adapters {
+			for _, a := range c.Adapters {
+				if a.Name != name || a.Usage == "" {
+					continue
+				}
+				if prev, ok := usageByTag[s.AccessTag]; ok {
+					return fmt.Errorf("access_tag %s 的 usage 重复配置: %s 与 %s", s.AccessTag, prev, a.Name)
+				}
+				usageByTag[s.AccessTag] = a.Name
+			}
+		}
+	}
+	for _, a := range c.Adapters {
+		if _, ok := adapterOwner[a.Name]; !ok {
+			return fmt.Errorf("adapter %s 未被任何 subscription 引用", a.Name)
 		}
 	}
 	return nil
@@ -211,11 +289,14 @@ func (c *Config) validatePlugins() error {
 func (c *Config) validateMapping() error {
 	for i := range c.Mapping {
 		m := c.Mapping[i]
-		if strings.TrimSpace(m.Etag) == "" || strings.TrimSpace(m.AccessTag) == "" {
-			return fmt.Errorf("mapping[%d] 的 etag 与 access_tag 不能为空", i)
+		if strings.TrimSpace(m.Etag) == "" || strings.TrimSpace(m.Subscription) == "" {
+			return fmt.Errorf("mapping[%d] 的 etag 与 subscription 不能为空", i)
 		}
 		if _, err := m.Expiry(); err != nil {
 			return err
+		}
+		if _, ok := c.SubscriptionByName(m.Subscription); !ok {
+			return fmt.Errorf("mapping[%s] 引用了不存在的 subscription: %s", m.Etag, m.Subscription)
 		}
 	}
 	return nil
@@ -266,27 +347,34 @@ func checkHTTPS(raw string) error {
 	return nil
 }
 
-// AccessTags 返回配置中出现的全部 access_tag，按首次出现顺序去重。
-func (c *Config) AccessTags() []string {
-	seen := map[string]struct{}{}
-	out := make([]string, 0, len(c.Adapters))
-	for _, a := range c.Adapters {
-		if _, ok := seen[a.AccessTag]; ok {
-			continue
+// SubscriptionByName 按名称查找订阅。
+func (c *Config) SubscriptionByName(name string) (Subscription, bool) {
+	for _, s := range c.Subscriptions {
+		if s.Name == name {
+			return s, true
 		}
-		seen[a.AccessTag] = struct{}{}
-		out = append(out, a.AccessTag)
+	}
+	return Subscription{}, false
+}
+
+// AdapterAccessTag 返回 adapter 名称到 access_tag 的映射。
+func (c *Config) AdapterAccessTag() map[string]string {
+	out := map[string]string{}
+	for _, s := range c.Subscriptions {
+		for _, name := range s.Adapters {
+			out[name] = s.AccessTag
+		}
 	}
 	return out
 }
 
-// SortAdaptersByTag 返回按 access_tag 分组的实例，组内保持配置顺序。
-func (c *Config) SortAdaptersByTag() map[string][]Adapter {
-	groups := map[string][]Adapter{}
-	for _, a := range c.Adapters {
-		groups[a.AccessTag] = append(groups[a.AccessTag], a)
+// AccessTagAdapters 返回按 access_tag 聚合的 adapter 名称顺序，保持 subscriptions 配置顺序。
+func (c *Config) AccessTagAdapters() map[string][]string {
+	out := map[string][]string{}
+	for _, s := range c.Subscriptions {
+		out[s.AccessTag] = append(out[s.AccessTag], s.Adapters...)
 	}
-	return groups
+	return out
 }
 
 // ChannelNames 返回通道名排序后的列表，便于稳定输出。

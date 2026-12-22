@@ -48,7 +48,7 @@ func (s *fakeStore) Snapshot(accessTag string, format model.Format) (*state.Snap
 	return snap, ok
 }
 
-// fakeTable 固定返回同一 access_tag 命中结果。
+// fakeTable 固定返回同一 subscription 命中结果。
 type fakeTable struct {
 	tag string
 	hit bool
@@ -75,11 +75,13 @@ func (p *fakePlugin) Apply(_ context.Context, pc plugin.Context, in []*model.Nod
 
 // newHandler 构造注入替身的 handler。
 func newHandler(store state.Store, plugins []plugin.Plugin, table mapping.Table, now time.Time) *handler {
+	sub := config.Subscription{Name: "tag1", AccessTag: "tag1"}
 	return &handler{
-		cfg:     &config.Config{Mapping: []config.Mapping{}},
-		store:   store,
-		plugins: plugins,
-		log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+		cfg:        &config.Config{Mapping: []config.Mapping{}, Subscriptions: []config.Subscription{sub}},
+		store:      store,
+		subs:       map[string]config.Subscription{"tag1": sub},
+		subPlugins: map[string][]plugin.Plugin{"tag1": plugins},
+		log:        slog.New(slog.NewTextHandler(io.Discard, nil)),
 		newTable: func([]config.Mapping, time.Time) mapping.Table {
 			return table
 		},

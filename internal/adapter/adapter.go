@@ -3,6 +3,8 @@ package adapter
 
 import (
 	"context"
+	"fmt"
+	"sort"
 
 	"jmsproxy/internal/model"
 )
@@ -28,11 +30,20 @@ func NewRegistry() *Registry {
 }
 
 // Register 注册一个 adapter 实现。
-func (r *Registry) Register(a Adapter) {
+// 类型为空、实现为空或类型重复时返回错误，避免后注册者静默覆盖先注册者。
+func (r *Registry) Register(a Adapter) error {
 	if a == nil {
-		return
+		return fmt.Errorf("adapter 实现不能为空")
 	}
-	r.items[a.Type()] = a
+	name := a.Type()
+	if name == "" {
+		return fmt.Errorf("adapter 类型不能为空")
+	}
+	if _, ok := r.items[name]; ok {
+		return fmt.Errorf("adapter 类型重复注册: %s", name)
+	}
+	r.items[name] = a
+	return nil
 }
 
 // Get 按类型取回实现。
@@ -47,5 +58,6 @@ func (r *Registry) Types() []string {
 	for name := range r.items {
 		out = append(out, name)
 	}
+	sort.Strings(out)
 	return out
 }
