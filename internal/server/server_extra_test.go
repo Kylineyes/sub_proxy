@@ -35,6 +35,25 @@ func TestEnhancePluginRewritesTrafficNode(t *testing.T) {
 	}
 }
 
+// TestLegacyProtocolParam 校验旧版 protocol 参数被当作 format 使用。
+func TestLegacyProtocolParam(t *testing.T) {
+	store := newFakeStore()
+	store.set("tag1", model.FormatV2Ray, &state.Snapshot{Nodes: sampleNodes()})
+	store.set("tag1", model.FormatClash, &state.Snapshot{Nodes: sampleNodes()})
+	h := newHandler(store, nil, fakeTable{tag: "tag1", hit: true}, fixedNow())
+
+	rec := doNodes(h, "/nodes?protocol=v2ray&etag=e")
+	if rec.Code != http.StatusOK || rec.Body.String() != "V2RAY:n1,n2" {
+		t.Fatalf("旧 protocol 参数应兼容: code=%d body=%q", rec.Code, rec.Body.String())
+	}
+
+	// format 优先于旧参数。
+	rec = doNodes(h, "/nodes?format=clash&protocol=v2ray&etag=e")
+	if rec.Code != http.StatusOK || rec.Body.String() != "CLASH:n1,n2" {
+		t.Fatalf("format 应优先: code=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
 // TestNodesPolicyError 校验 clash 策略冲突时返回 500。
 func TestNodesPolicyError(t *testing.T) {
 	store := newFakeStore()

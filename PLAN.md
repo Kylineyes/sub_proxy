@@ -232,9 +232,9 @@ type Plugin interface {
 | 方法与路径 | 参数 | 成功 | 失败 |
 |---|---|---|---|
 | POST /ping | 无 | 200 JSON `{"data":"pong"}` | — |
-| GET /nodes | `etag`、`format`、`enhance_extra` | 200 `text/plain` | 见下 |
+| GET /nodes | `etag`、`format`（旧参数 `protocol` 作为兼容别名）、`enhance_extra` | 200 `text/plain` | 见下 |
 
-`/nodes` 判定顺序：`format` 缺失或非 `v2ray`/`clash` 返回 404 → `etag` 缺失或为空返回 400 → 映射未命中返回 404 → 状态缺失或对应格式无数据返回 404。
+`/nodes` 判定顺序：`format` 缺失或非 `v2ray`/`clash` 返回 404；`format` 优先，未提供时回退读取旧参数 `protocol` → `etag` 缺失或为空返回 400 → 映射未命中返回 404 → 状态缺失或对应格式无数据返回 404。
 
 ## 12. 状态与并发
 

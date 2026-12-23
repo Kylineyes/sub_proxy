@@ -20,6 +20,9 @@ const (
 	formatV2Ray = "v2ray"
 	// formatClash 表示 clash 输出格式。
 	formatClash = "clash"
+	// legacyFormatParam 是旧版客户端使用的输出格式参数名。
+	// 仅作为 format 的兼容别名，其他判断一律使用规范化后的 formatValue。
+	legacyFormatParam = "protocol"
 	// enhanceQueryValue 表示 enhance_extra 开启值。
 	enhanceQueryValue = "1"
 )
@@ -93,6 +96,10 @@ func (h *handler) handleNodes(w http.ResponseWriter, r *http.Request) {
 	}
 	query := r.URL.Query()
 	formatValue := query.Get("format")
+	// 兼容性代码：旧版请求通过 protocol 传输出格式；format 优先，protocol 仅作别名。
+	if formatValue == "" {
+		formatValue = query.Get(legacyFormatParam)
+	}
 	if formatValue != formatV2Ray && formatValue != formatClash {
 		http.NotFound(w, r)
 		return
