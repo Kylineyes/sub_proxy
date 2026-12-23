@@ -28,12 +28,12 @@ type usagePayload struct {
 
 // Manager 管理全部轮询任务，每个 adapter 实例对应一个 goroutine。
 type Manager struct {
-	cfg    *config.Config
-	reg    *adapter.Registry
-	store  state.Store
-	ann    geo.Annotator
-	logger *slog.Logger
-	tags   map[string]string
+	cfg      *config.Config
+	adapters map[string]adapter.Adapter
+	store    state.Store
+	ann      geo.Annotator
+	logger   *slog.Logger
+	tags     map[string]string
 
 	mu      sync.Mutex
 	cancel  context.CancelFunc
@@ -42,18 +42,18 @@ type Manager struct {
 }
 
 // New 创建轮询管理器。
-func New(cfg *config.Config, reg *adapter.Registry, store state.Store, ann geo.Annotator,
+func New(cfg *config.Config, adapters map[string]adapter.Adapter, store state.Store, ann geo.Annotator,
 	logger *slog.Logger) *Manager {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Manager{
-		cfg:    cfg,
-		reg:    reg,
-		store:  store,
-		ann:    ann,
-		logger: logger,
-		tags:   cfg.AdapterAccessTag(),
+		cfg:      cfg,
+		adapters: adapters,
+		store:    store,
+		ann:      ann,
+		logger:   logger,
+		tags:     cfg.AdapterAccessTag(),
 	}
 }
 
@@ -116,11 +116,11 @@ func (m *Manager) syncOnce(ctx context.Context, a config.Adapter) {
 		m.warn("adapter 未配置订阅", a, err)
 		return
 	}
-	ad, ok := m.reg.Get(a.Type)
+	ad, ok := m.adapters[a.Name]
 	if !ok {
-		err := fmt.Errorf("adapter 类型未注册: %s", a.Type)
+		err := fmt.Errorf("adapter 实例未构建: %s", a.Name)
 		m.store.MarkFailed(accessTag, a.Name, err)
-		m.warn("adapter 类型未注册", a, err)
+		m.warn("adapter 实例未构建", a, err)
 		return
 	}
 	body, err := ad.Fetch(ctx, a.URL)

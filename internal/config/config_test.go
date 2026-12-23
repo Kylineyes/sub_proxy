@@ -26,6 +26,9 @@ adapters:
     url: https://example.com/members/getsub.php?service=DEMO&id=DEMO
     sync_frequency: 600
     usage: https://example.com/members/getbwcounter.php?service=DEMO&id=DEMO
+    options:
+      protocols:
+        - ss
   - name: demo_clash
     type: justmysocks
     url: https://example.com/members/getsub.php?service=DEMO&id=DEMO&format=clash
@@ -94,6 +97,27 @@ func TestLoadValid(t *testing.T) {
 	tags := cfg.AdapterAccessTag()
 	if tags["demo_v2ray"] != "demo" || tags["demo_clash"] != "demo" {
 		t.Fatalf("access_tag 解析异常: %+v", tags)
+	}
+	var options struct {
+		Protocols []string `yaml:"protocols"`
+	}
+	if err := cfg.Adapters[0].DecodeOptions(&options); err != nil || len(options.Protocols) != 1 {
+		t.Fatalf("adapter options 解析异常: %v %+v", err, options)
+	}
+}
+
+// TestAdapterOptionsUnknownField 校验 options 中的未知字段会失败。
+func TestAdapterOptionsUnknownField(t *testing.T) {
+	body := strings.Replace(validYAML, "protocols:", "unknown:", 1)
+	cfg, err := Load(writeTemp(t, body))
+	if err != nil {
+		t.Fatalf("加载配置失败: %v", err)
+	}
+	var options struct {
+		Protocols []string `yaml:"protocols"`
+	}
+	if err := cfg.Adapters[0].DecodeOptions(&options); err == nil {
+		t.Fatal("options 未知字段应返回错误")
 	}
 }
 

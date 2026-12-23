@@ -59,10 +59,13 @@ func run() error {
 	if err := builtin.RegisterAll(registry); err != nil {
 		return err
 	}
+	adapters := make(map[string]adapter.Adapter, len(cfg.Adapters))
 	for _, a := range cfg.Adapters {
-		if _, ok := registry.Get(a.Type); !ok {
-			return fmt.Errorf("adapter 类型未注册: %s", a.Type)
+		item, err := registry.Build(a)
+		if err != nil {
+			return err
 		}
+		adapters[a.Name] = item
 	}
 
 	pluginRegistry := plugin.NewRegistry()
@@ -79,7 +82,7 @@ func run() error {
 
 	store := state.NewStore(cfg)
 	annotator := geo.New(cfg.GeoIP, baseLog)
-	manager := poller.New(cfg, registry, store, annotator, baseLog)
+	manager := poller.New(cfg, adapters, store, annotator, baseLog)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

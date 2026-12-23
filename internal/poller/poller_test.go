@@ -21,15 +21,14 @@ func newDiscardLogger() *slog.Logger {
 
 // buildManager 组装测试管理器与注册表。
 func buildManager(fa *fakeAdapter, store *recordStore, ann *fakeAnnotator, a config.Adapter) *Manager {
-	reg := adapter.NewRegistry()
-	reg.Register(fa)
 	cfg := &config.Config{
 		Adapters: []config.Adapter{a},
 		Subscriptions: []config.Subscription{
 			{Name: "sub1", AccessTag: "tag1", Adapters: []string{a.Name}},
 		},
 	}
-	return New(cfg, reg, store, ann, newDiscardLogger())
+	adapters := map[string]adapter.Adapter{a.Name: fa}
+	return New(cfg, adapters, store, ann, newDiscardLogger())
 }
 
 // waitUpdate 在超时前等待一次同步完成。
