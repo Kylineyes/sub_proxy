@@ -1,4 +1,4 @@
-package justmysocks
+package common
 
 import (
 	"fmt"
@@ -21,12 +21,26 @@ type clashDocument struct {
 
 // ParseClash 解析 clash YAML 文档，仅取顶层 proxies 列表。
 func ParseClash(body string) (*model.Subscription, error) {
+	return ParseClashWithOptions(body, ParseOptions{})
+}
+
+// ParseClashWithOptions 按解析选项解析 clash YAML 文档。
+func ParseClashWithOptions(body string, options ParseOptions) (*model.Subscription, error) {
 	var doc clashDocument
 	if err := yaml.Unmarshal([]byte(body), &doc); err != nil {
 		return nil, fmt.Errorf("解析 clash YAML 失败: %w", err)
 	}
 	nodes := make([]*model.Node, 0, len(doc.Proxies))
 	for _, proxy := range doc.Proxies {
+		rawType, _ := stringValue(proxy["type"])
+		name := strings.ToLower(strings.TrimSpace(rawType))
+		if !options.allow(name) {
+			continue
+		}
+		if _, supported := protocol.Normalize(name); !supported && options.DropUnsupported {
+			options.unsupported(name)
+			continue
+		}
 		node, ok := clashProxyToNode(proxy)
 		if !ok {
 			continue

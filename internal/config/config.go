@@ -2,6 +2,7 @@
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"strings"
@@ -24,11 +25,26 @@ type Config struct {
 
 // Adapter 描述一个网点实例。
 type Adapter struct {
-	Name          string `yaml:"name"`
-	Type          string `yaml:"type"`
-	URL           string `yaml:"url"`
-	SyncFrequency uint64 `yaml:"sync_frequency"`
-	Usage         string `yaml:"usage"`
+	Name          string    `yaml:"name"`
+	Type          string    `yaml:"type"`
+	URL           string    `yaml:"url"`
+	SyncFrequency uint64    `yaml:"sync_frequency"`
+	Usage         string    `yaml:"usage"`
+	Options       yaml.Node `yaml:"options"`
+}
+
+// DecodeOptions 将 adapter 专属的 options 解码到目标结构，拒绝未知字段。
+func (a Adapter) DecodeOptions(target any) error {
+	if a.Options.Kind == 0 {
+		return nil
+	}
+	data, err := yaml.Marshal(&a.Options)
+	if err != nil {
+		return fmt.Errorf("序列化 options 失败: %w", err)
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	return decoder.Decode(target)
 }
 
 // Subscription 描述一个对外订阅：聚合若干 adapter，并指定响应阶段的插件链。

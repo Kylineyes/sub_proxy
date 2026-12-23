@@ -1,4 +1,4 @@
-package justmysocks
+package common
 
 import (
 	"encoding/base64"

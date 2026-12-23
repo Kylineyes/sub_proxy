@@ -1,4 +1,4 @@
-package justmysocks
+package common
 
 import (
 	"fmt"
@@ -11,6 +11,11 @@ import (
 
 // ParseV2Ray 解析 base64 包裹（亦兼容明文）的 v2ray 链接列表。
 func ParseV2Ray(body string) (*model.Subscription, error) {
+	return ParseV2RayWithOptions(body, ParseOptions{})
+}
+
+// ParseV2RayWithOptions 按解析选项解析 v2ray 链接列表。
+func ParseV2RayWithOptions(body string, options ParseOptions) (*model.Subscription, error) {
 	text, ok := decodeBase64Loose(body)
 	if !ok {
 		text = strings.TrimSpace(body)
@@ -22,6 +27,14 @@ func ParseV2Ray(body string) (*model.Subscription, error) {
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
+			continue
+		}
+		scheme := strings.ToLower(strings.TrimSpace(strings.SplitN(line, "://", 2)[0]))
+		if !options.allow(scheme) {
+			continue
+		}
+		if _, supported := protocol.Normalize(scheme); !supported && options.DropUnsupported {
+			options.unsupported(scheme)
 			continue
 		}
 		node, err := protocol.ParseLink(line)

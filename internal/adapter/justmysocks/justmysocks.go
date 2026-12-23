@@ -4,13 +4,12 @@ package justmysocks
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"jmsproxy/internal/adapter"
-	"jmsproxy/internal/mask"
+	"jmsproxy/internal/adapter/common"
+	"jmsproxy/internal/config"
 	"jmsproxy/internal/model"
 )
 
@@ -20,58 +19,42 @@ const TypeName = "justmysocks"
 // defaultTimeout 是默认的 HTTP 请求超时时长。
 const defaultTimeout = 30 * time.Second
 
-// impl 是 adapter 的具体实现，仅持有一个可注入的 HTTP 客户端。
 type impl struct {
 	client *http.Client
 }
 
+// Options 是 justmysocks adapter 的实例参数。
+type Options struct{}
+
 // New 创建 adapter 实例，client 为空时使用带默认超时的客户端。
 func New(client *http.Client) adapter.Adapter {
+	return newWithOptions(client, Options{})
+}
+
+func newWithOptions(client *http.Client, options Options) adapter.Adapter {
 	if client == nil {
 		client = &http.Client{Timeout: defaultTimeout}
 	}
 	return &impl{client: client}
 }
 
-// Type 返回 adapter 类型标识。
+// Factory 按配置构造 justmysocks adapter，并校验 options。
+func Factory(cfg config.Adapter) (adapter.Adapter, error) {
+	var options Options
+	if err := cfg.DecodeOptions(&options); err != nil {
+		return nil, fmt.Errorf("解析 justmysocks options 失败: %w", err)
+	}
+	return newWithOptions(nil, options), nil
+}
+
 func (i *impl) Type() string { return TypeName }
 
-// Fetch 发起 GET 请求取回订阅正文；所有错误信息整体经凭证脱敏后再返回。
+// Fetch 发起 GET 请求取回订阅正文。
 func (i *impl) Fetch(ctx context.Context, url string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return "", fmt.Errorf("%s", mask.Credentials(err.Error()))
-	}
-	resp, err := i.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("%s", mask.Credentials(err.Error()))
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", fmt.Errorf("%s", mask.Credentials(err.Error()))
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("上游返回状态码 %d（%s）", resp.StatusCode, mask.Credentials(url))
-	}
-	return string(body), nil
+	return common.Fetch(ctx, i.client, url)
 }
 
 // Parse 探测订阅格式并解析为统一订阅结构。
 func (i *impl) Parse(body string) (*model.Subscription, error) {
-	return Parse(body)
-}
-
-// Parse 探测订阅格式：base64 解码后含 "://" 判为 v2ray，含 "proxies:" 判为 clash。
-func Parse(body string) (*model.Subscription, error) {
-	if decoded, ok := decodeBase64Loose(body); ok && strings.Contains(decoded, "://") {
-		return ParseV2Ray(body)
-	}
-	if strings.Contains(body, "proxies:") {
-		return ParseClash(body)
-	}
-	if strings.Contains(body, "://") {
-		return ParseV2Ray(body)
-	}
-	return nil, fmt.Errorf("无法识别的订阅格式")
+	return common.Parse(body)
 }
