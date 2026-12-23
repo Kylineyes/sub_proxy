@@ -19,14 +19,14 @@
 
 - `GET /ping`、`GET /nodes` 两个接口，路径、参数、响应类型与错误判定顺序保持不变。
 - 配置加载与校验、日志、状态管理、轮询、GeoIP 查询、用量统计、编码输出。
-- 首批 adapter：`justmysocks` 站点族（`jmssub.net`、`jjsubmarines.com` 同族）。
+- 首批 adapter：`justmysocks` 站点族；`oneclash` 适配器复用通用 v2ray/clash 解析。
 - 两个 plugin：`ip_translate`、`channels`。
 
 不纳入范围：
 
 - `/generate_code` 路由及其 `verify_code` 校验、`err_code` 1001/1002/1003 语义、etag 生成逻辑，整体删除。
 - 旧 `config.yaml`（`subscription` 结构）的自动兼容；仅提供迁移对照。
-- 除 `justmysocks` 外的网点 adapter，待契约验证后按同一接口扩展。
+- 其他网点 adapter，待契约验证后按同一接口扩展。
 
 ## 3. 已决设计决策
 
@@ -67,6 +67,7 @@ cmd/sub_proxy/main.go            程序入口，装配依赖并启动服务
 internal/config/                 配置结构、加载、校验
 internal/model/                  Subscription、Node 及可选字段类型
 internal/adapter/                adapter 接口、注册表
+internal/adapter/common/         共用抓取与解析工具
 internal/adapter/justmysocks/    首批网点实现（抓取、格式探测、解析）
 internal/plugin/                 plugin 接口、注册表、执行器
 internal/plugin/iptranslate/     翻译 plugin

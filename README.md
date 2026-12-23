@@ -11,7 +11,7 @@
 ### 已实现
 
 - 配置加载与校验：YAML 严格解析、字段约束检查、默认值补齐。
-- 网点 adapter：`justmysocks` 站点族抓取、v2ray/clash 格式探测与统一解析。
+- 网点 adapter：`justmysocks`、`oneclash` 抓取、v2ray/clash 格式探测与统一解析；参数与流程图见各 adapter 目录 README。
 - 统一数据模型：订阅、节点与可选字段的指针表达，clash 原始字段透传。
 - 编码输出：v2ray base64 与 clash YAML，保留上游 clash 代理组与规则。
 - 响应插件：`ip_translate` 国家城市翻译、`channels` 展示名生成，并同步代理组内节点引用。
@@ -76,8 +76,10 @@ internal/config/                配置结构、加载与校验
 internal/model/                 统一订阅与节点模型
 internal/protocol/              协议类型与链接编解码
 internal/adapter/               adapter 契约与注册表
+internal/adapter/common/        adapter 共用的抓取与解析工具
 internal/adapter/builtin/       内置 adapter 集中注册入口
 internal/adapter/justmysocks/   首批网点实现（抓取、格式探测、解析）
+internal/adapter/oneclash/      oneclash 网点实现（复用通用解析）
 internal/plugin/                plugin 契约与注册表
 internal/plugin/iptranslate/    国家城市翻译插件
 internal/plugin/channels/       通道改名插件

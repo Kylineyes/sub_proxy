@@ -11,7 +11,7 @@ port: 20010
 # adapter 不声明 access_tag，聚合关系由 subscriptions 定义。
 adapters:
   - name: ADAPTER_V2RAY
-    type: justmysocks
+    type: justmysocks          # 可选 justmysocks 或 oneclash
     url: https://HOST/members/getsub.php?service=SERVICE&id=ID
     sync_frequency: 600          # 轮询周期（秒），0 表示不轮询
     usage: https://HOST/members/getbwcounter.php?service=SERVICE&id=ID
@@ -19,6 +19,14 @@ adapters:
     type: justmysocks
     url: https://HOST/members/getsub.php?service=SERVICE&id=ID&format=clash
     sync_frequency: 600
+
+# oneclash 示例（按需启用）：
+#  - name: ONECLASH
+#    type: oneclash
+#    url: https://oss.oneclash.cc/2026/11/20261110.txt
+#    sync_frequency: 600
+#    options:
+#      protocols: [ss, vless]
 
 # [subscriptions] 订阅识别层：name 唯一；access_tag 为状态聚合标识；
 # adapters 与 plugins 均为名称列表，plugins 顺序即该订阅的执行顺序。

@@ -19,6 +19,9 @@
 - `url`：订阅地址，必须是 https 且包含主机名。
 - `sync_frequency`：轮询周期（秒），无符号整数，0 表示不轮询。
 - `usage`：用量统计地址，可空；非空时必须是 https，且同一 access_tag 下最多配置一处。
+- `options`：adapter 专属参数，可空；各 adapter 自行定义并严格校验字段，未知字段启动失败。
+  `oneclash` 支持 `protocols` 白名单，仅保留列出的协议；被过滤的协议不报错，
+  未过滤但协议层不支持的协议记录错误日志。
 - `adapters` 列表不能为空。
 - 每个 adapter 必须且只能被一个 subscription 引用。
 
